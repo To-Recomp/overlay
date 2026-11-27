@@ -1,0 +1,216 @@
+{
+  "config": [
+    {
+      "id": "main",
+      "format": "toml",
+      "file": "{data}/settings.toml"
+    },
+    {
+      "id": "input",
+      "format": "toml",
+      "file": "{data}/input.toml"
+    }
+  ],
+  "settings": [
+    {
+      "id": "fullscreen",
+      "label": "Window mode",
+      "help": "Full screen or a window. The in-game menu (F1, Video) changes the same setting.",
+      "tab": "Display",
+      "group": "Window",
+      "control": "toggle",
+      "choices": [
+        {
+          "label": "Windowed",
+          "set": {
+            "video/fullscreen": "false"
+          }
+        },
+        {
+          "label": "Full screen",
+          "set": {
+            "video/fullscreen": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "video/fullscreen": "false"
+      }
+    },
+    {
+      "id": "vsync",
+      "label": "V-Sync",
+      "help": "Waits for the screen's refresh: no tearing, a little more delay.",
+      "tab": "Display",
+      "group": "Window",
+      "control": "toggle",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "video/vsync": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "video/vsync": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "video/vsync": "true"
+      }
+    },
+    {
+      "id": "aspect",
+      "label": "Picture shape",
+      "help": "The game is 4:3. The wide choices stretch the picture.",
+      "tab": "Display",
+      "group": "Picture",
+      "choices": [
+        {
+          "label": "Original 4:3",
+          "set": {
+            "video/aspect": "\"fit\""
+          }
+        },
+        {
+          "label": "Fill the window",
+          "set": {
+            "video/aspect": "\"stretch\""
+          }
+        },
+        {
+          "label": "Stretched to 16:9",
+          "set": {
+            "video/aspect": "\"wide16x9\""
+          }
+        },
+        {
+          "label": "Stretched to 21:9",
+          "set": {
+            "video/aspect": "\"wide21x9\""
+          }
+        }
+      ],
+      "defaults": {
+        "video/aspect": "\"fit\""
+      }
+    },
+    {
+      "id": "stats",
+      "label": "Frame-rate counter",
+      "help": "Draws the frames per second over the game.",
+      "tab": "Display",
+      "group": "Picture",
+      "advanced": true,
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "video/stats": "\"off\""
+          }
+        },
+        {
+          "label": "Frame rate",
+          "set": {
+            "video/stats": "\"fps\""
+          }
+        }
+      ],
+      "defaults": {
+        "video/stats": "\"off\""
+      }
+    },
+    {
+      "id": "volume",
+      "label": "Volume",
+      "help": "How loud the game is.",
+      "tab": "Audio",
+      "slider": {
+        "key": "audio/volume",
+        "min": 0,
+        "max": 1,
+        "step": 0.05,
+        "format": "%.2f"
+      },
+      "defaults": {
+        "audio/volume": "1.0"
+      }
+    },
+    {
+      "id": "device",
+      "label": "Output device",
+      "help": "Where the sound plays. Changes take effect at once.",
+      "tab": "Audio",
+      "text": {
+        "key": "audio/device"
+      },
+      "dynamic": {
+        "list": "audio.devices",
+        "key": "audio/device",
+        "empty_label": "System default"
+      },
+      "defaults": {
+        "audio/device": "\"\""
+      }
+    },
+    {
+      "id": "glyphs",
+      "label": "Controller family",
+      "help": "Which controller's button pictures the in-game menu shows.",
+      "tab": "Controls",
+      "group": "Controller",
+      "in": "input",
+      "choices": [
+        {
+          "label": "GameCube",
+          "set": {
+            "glyphs": "\"GameCube\""
+          }
+        },
+        {
+          "label": "Xbox",
+          "set": {
+            "glyphs": "\"Xbox\""
+          }
+        },
+        {
+          "label": "Nintendo",
+          "set": {
+            "glyphs": "\"Nintendo\""
+          }
+        },
+        {
+          "label": "PlayStation",
+          "set": {
+            "glyphs": "\"PlayStation\""
+          }
+        }
+      ],
+      "defaults": {
+        "glyphs": "\"GameCube\""
+      }
+    },
+    {
+      "id": "stick_deadzone",
+      "label": "Stick dead zone",
+      "help": "How far a stick must move before the game sees it.",
+      "tab": "Controls",
+      "group": "Controller",
+      "advanced": true,
+      "in": "input",
+      "slider": {
+        "key": "stick_deadzone",
+        "min": 0,
+        "max": 0.5,
+        "step": 0.01,
+        "format": "%.2f"
+      },
+      "defaults": {
+        "stick_deadzone": "0.125"
+      }
+    }
+  ]
+}

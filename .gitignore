@@ -1,0 +1,21 @@
+# Never commit game data. Players bring their own copy.
+*.iso
+*.gcm
+*.rvz
+*.ciso
+*.wbfs
+*.nkit.*
+*.bin
+*.cue
+*.img
+*.cso
+*.pbp
+*.sfc
+*.smc
+*.gba
+*.gbc
+*.nds
+*.3ds
+*.nsp
+*.xci
+build/

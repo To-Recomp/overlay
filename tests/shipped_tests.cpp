@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: MIT
+// The manifests that ship with the library (packaging/) and the fixtures the tools are tested with
+// (tests/fixtures/): they must parse, and a game that merged them must read and write its files as documented.
+#include <algorithm>
+#include <memory>
+
+#include "test_util.h"
+
+using namespace torecomp::overlay;
+
+namespace tests {
+
+#ifndef TOREC_PACKAGING_DIR
+#error "TOREC_PACKAGING_DIR must point at packaging/"
+#endif
+
+static std::vector<std::string> ids_of(const Manifest& m) {
+    std::vector<std::string> ids;
+    for (const Setting& s : m.settings) ids.push_back(s.id);
+    return ids;
+}
+
+static void test_shared_fragment() {
+    const Manifest m = parse_ok(slurp(fs::path(TOREC_PACKAGING_DIR) / "settings-manifest.json"));
+    CHECK((ids_of(m) == std::vector<std::string>{"fullscreen", "vsync", "aspect", "stats", "volume", "device", "glyphs", "stick_deadzone"}));
+    CHECK(m.configs.size() == 2 && m.configs[0].id == "main" && m.configs[0].paths[0] == "{data}/settings.toml" &&
+          m.configs[1].id == "input" && m.configs[1].paths[0] == "{data}/input.toml");
+
+    CHECK(find_setting(m, "fullscreen").style == ChoiceStyle::Toggle && find_setting(m, "fullscreen").tab == "Display");
+    CHECK(find_setting(m, "vsync").style == ChoiceStyle::Toggle);
+    CHECK(find_setting(m, "aspect").style == ChoiceStyle::Dropdown && find_setting(m, "aspect").choices.size() == 4);
+    const Setting& stats = find_setting(m, "stats");
+    CHECK(stats.advanced && stats.style == ChoiceStyle::Segmented && stats.choices[1].set.at("video/stats") == "\"fps\"");
+    const Setting& volume = find_setting(m, "volume");
+    CHECK(volume.tab == "Audio" && volume.slider.key == "audio/volume" && volume.slider.max == 1);
+
+    const Setting& device = find_setting(m, "device");  // the extension: the list comes from the program
+    CHECK(device.tab == "Audio" && device.dynamic && device.dynamic->list == "audio.devices" &&
+          device.dynamic->key == "audio/device" && device.dynamic->empty_label == "System default");
+    CHECK(device.kind == ControlKind::Choices && device.text_key == "audio/device");  // `text` is for the launcher
+
+    const Setting& glyphs = find_setting(m, "glyphs");
+    CHECK(glyphs.config == "input" && glyphs.tab == "Controls" && glyphs.choices.size() == 4 && glyphs.choices[3].label == "PlayStation");
+    CHECK(find_setting(m, "stick_deadzone").config == "input" && find_setting(m, "stick_deadzone").advanced);
+
+    // The platform's bindings are not in it; the GameCube ones are the second fragment.
+    CHECK(std::none_of(m.settings.begin(), m.settings.end(), [](const Setting& s) { return s.kind == ControlKind::Bindings; }));
+    const std::string alone = parse_error(slurp(fs::path(TOREC_PACKAGING_DIR) / "bindings-gamecube.json"));
+    CHECK(contains(alone, "`keyboard`") && contains(alone, "`input` isn't declared"));  // it is merged into a manifest
+}
+
+static void test_merged_manifest() {
+    const Manifest m = parse_ok(slurp(fs::path(TOREC_FIXTURES_DIR) / "synced.json"));  // unsynced.json + both fragments
+    CHECK((ids_of(m) == std::vector<std::string>{"fullscreen", "vsync", "aspect", "stats", "volume", "device", "glyphs", "stick_deadzone",
+                                                 "keyboard", "gamepad", "language"}));  // the game's own entry stays after
+    CHECK(find_setting(m, "volume").slider.max == 1);  // the fragment replaced the game's older entry of the same id
+    CHECK(m.configs.size() == 2 && m.configs[0].paths[0] == "{data}/settings.toml");
+
+    const Setting& keyboard = find_setting(m, "keyboard");
+    CHECK(keyboard.kind == ControlKind::Bindings && keyboard.bindings.actions.size() == 20 && keyboard.bindings.max == 2 &&
+          keyboard.config == "input" && keyboard.bindings.names.at("Shift") == "Left Shift" &&
+          keyboard.bindings.actions[0].key == "keyboard/a" && !keyboard.bindings.actions[0].pad);
+    const Setting& gamepad = find_setting(m, "gamepad");
+    CHECK(gamepad.bindings.actions.size() == 12 && std::all_of(gamepad.bindings.actions.begin(), gamepad.bindings.actions.end(),
+                                                                [](const BindingAction& a) { return a.pad; }));
+    CHECK(gamepad.defaults.at("gamepad/l") == "LT|LB");
+
+    const Manifest old = parse_ok(slurp(fs::path(TOREC_FIXTURES_DIR) / "unsynced.json"));  // `inputs`, `prepare`... are ignored
+    CHECK((ids_of(old) == std::vector<std::string>{"volume", "language"}) && find_setting(old, "volume").slider.max == 2);
+}
+
+static void test_a_game_with_the_fragments() {
+    TempDir dir;
+    spit(dir.path / "input.toml", "glyphs = \"Xbox\"\nstick_deadzone = 0.2\n[keyboard]\na = \"Return|Z\"\nl = \"Left Shift\"\n");
+    Paths paths;
+    paths.data = dir.path.string();
+    Instance inst(parse_ok(slurp(fs::path(TOREC_FIXTURES_DIR) / "synced.json")), paths);
+    const auto S = [&](const char* id) -> const Setting& { return find_setting(inst.manifest(), id); };
+
+    // The defaults of the fragment, with no settings.toml.
+    CHECK(inst.read(S("fullscreen")).choice == 0 && inst.read(S("vsync")).choice == 1 && inst.read(S("aspect")).choice == 0);
+    CHECK(inst.read(S("stats")).choice == 0 && inst.read(S("volume")).number == 1.0);
+    CHECK(inst.read(S("device")).known && inst.read(S("device")).dynamic.empty());
+    CHECK(inst.read(S("language")).choice == 1);  // the game's own entry: its default is "en"
+    CHECK(inst.raw("main", "video/stats") == "\"off\"");
+
+    // input.toml.
+    CHECK(inst.read(S("glyphs")).choice == 1);
+    CHECK(inst.read(S("stick_deadzone")).number == 0.2);
+    const Setting& keyboard = S("keyboard");
+    const Setting& gamepad = S("gamepad");
+    const auto key_of = [&](const Setting& s, const char* key) -> const BindingAction& {
+        for (const BindingAction& a : s.bindings.actions) {
+            if (a.key == key) return a;
+        }
+        ++g_failures;
+        return s.bindings.actions[0];
+    };
+    CHECK((inst.keys(keyboard, key_of(keyboard, "keyboard/a")) == std::vector<std::string>{"Return", "Z"}));
+    CHECK((inst.keys(keyboard, key_of(keyboard, "keyboard/l")) == std::vector<std::string>{"Shift"}));     // the file says Left Shift
+    CHECK((inst.keys(keyboard, key_of(keyboard, "keyboard/dpad_up")) == std::vector<std::string>{"Up"}));  // default
+    CHECK((inst.keys(gamepad, key_of(gamepad, "gamepad/l")) == std::vector<std::string>{"LT", "LB"}));     // default
+    CHECK((inst.keys(gamepad, key_of(gamepad, "gamepad/a")) == std::vector<std::string>{"A"}));
+
+    std::string error;
+    CHECK(inst.select(S("glyphs"), 3, error));
+    CHECK(inst.set_number(S("stick_deadzone"), 0.3, error));
+    CHECK(inst.set_keys(keyboard, key_of(keyboard, "keyboard/a"), {"Ctrl", "Z"}, error));
+    CHECK(!inst.set_keys(keyboard, key_of(keyboard, "keyboard/a"), {"A", "B", "C"}, error));
+    CHECK(inst.set_keys(gamepad, key_of(gamepad, "gamepad/z"), {"RT"}, error));
+    CHECK_TEXT(slurp(dir.path / "input.toml"),
+               "glyphs = \"PlayStation\"\nstick_deadzone = 0.30\n[keyboard]\na = \"Left Ctrl|Z\"\nl = \"Left Shift\"\n\n[gamepad]\nz = \"RT\"\n");
+
+    // settings.toml, created by the first change; the overlay's convention `video/stats`.
+    CHECK(inst.select(S("stats"), 1, error));
+    CHECK_TEXT(slurp(dir.path / "settings.toml"), "[video]\nstats = \"fps\"\n");
+    CHECK(inst.raw("main", "video/stats") == "\"fps\"" && inst.read(S("stats")).choice == 1);
+    CHECK(inst.select_dynamic(S("device"), "Speakers", error));
+    CHECK_TEXT(slurp(dir.path / "settings.toml"), "[video]\nstats = \"fps\"\n\n[audio]\ndevice = \"Speakers\"\n");
+}
+
+void run_shipped_tests() {
+    test_shared_fragment();
+    test_merged_manifest();
+    test_a_game_with_the_fragments();
+}
+
+}  // namespace tests

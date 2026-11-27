@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "repo": "Example/example-recomp",
+  "inputs": [
+    { "id": "disc1", "role": "disc", "label": "Disc 1",
+      "formats": [ { "type": "file", "extensions": ["iso", "gcm", "rvz"] } ] }
+  ],
+  "prepare": {
+    "program": ["example-prepare"],
+    "args": ["{input:disc1}", "--data", "{data}"],
+    "done": ["{data}/bin/example_boot"],
+    "keeps_copy": true
+  },
+  "start": { "program": ["example-start"] },
+  "saves": ["{data}/saves"],
+  "config": [
+    { "id": "main", "format": "toml", "file": "{data}/old-settings.toml" }
+  ],
+  "settings": [
+    { "id": "volume", "label": "An older volume that the fragment replaces", "tab": "Audio",
+      "slider": { "key": "audio/volume", "min": 0, "max": 2, "step": 0.1 } },
+    { "id": "language", "label": "Language", "tab": "Game",
+      "choices": [ { "label": "Japanese", "set": { "game/language": "\"ja\"" } },
+                   { "label": "English", "set": { "game/language": "\"en\"" } } ],
+      "defaults": { "game/language": "\"en\"" } }
+  ]
+}
