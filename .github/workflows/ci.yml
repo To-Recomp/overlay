@@ -8,8 +8,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # The headers SDL3 is compiled against (it opens X11, Wayland, ALSA, PulseAudio ... with dlopen at run time).
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxext-dev libxcursor-dev libxi-dev libxfixes-dev libxrandr-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libasound2-dev libpulse-dev libgl-dev libegl-dev libdrm-dev libgbm-dev libudev-dev libdbus-1-dev
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DTOREC_FETCH_SDL3=ON
       - name: Build
         run: cmake --build build
       - name: Test
@@ -20,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Configure (MSVC)
-        run: cmake -S . -B build
+        run: cmake -S . -B build -DTOREC_FETCH_SDL3=ON
       - name: Build
         run: cmake --build build --config Release
       - name: Test
@@ -31,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DTOREC_FETCH_SDL3=ON
       - name: Build
         run: cmake --build build
       - name: Test
