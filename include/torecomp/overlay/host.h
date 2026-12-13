@@ -41,6 +41,7 @@ struct HostSection {
     std::string title;
     std::string note;  // a paragraph under the card (an explanation, an empty state); may be all there is
     std::vector<HostRow> rows;
+    bool first = false;  // shown before the manifest's settings of the page (actions the player comes for) instead of after them
 };
 
 class Host {

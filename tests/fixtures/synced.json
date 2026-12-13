@@ -405,7 +405,29 @@
         "fr": {
           "label": "Clavier",
           "help": "Jusqu'à deux touches par commande. F1 et F10 sont réservées au menu du jeu.",
-          "group": "Clavier"
+          "group": "Clavier",
+          "actions": [
+            "A",
+            "B",
+            "X",
+            "Y",
+            "Start",
+            "Z",
+            "L",
+            "R",
+            "Croix haut",
+            "Croix bas",
+            "Croix gauche",
+            "Croix droite",
+            "Stick haut",
+            "Stick bas",
+            "Stick gauche",
+            "Stick droite",
+            "Stick C haut",
+            "Stick C bas",
+            "Stick C gauche",
+            "Stick C droite"
+          ]
         }
       },
       "in": "input",
@@ -532,7 +554,21 @@
         "fr": {
           "label": "Manette",
           "help": "Boutons uniquement ; les sticks se règlent dans le menu du jeu (F1, ou le bouton Guide). Les noms sont les positions Xbox : A au sud, B à l'est, X à l'ouest, Y au nord.",
-          "group": "Boutons de la manette"
+          "group": "Boutons de la manette",
+          "actions": [
+            "A",
+            "B",
+            "X",
+            "Y",
+            "Start",
+            "Z",
+            "L",
+            "R",
+            "Croix haut",
+            "Croix bas",
+            "Croix gauche",
+            "Croix droite"
+          ]
         }
       },
       "in": "input",
@@ -615,6 +651,473 @@
         "gamepad/dpad_down": "D-pad Down",
         "gamepad/dpad_left": "D-pad Left",
         "gamepad/dpad_right": "D-pad Right"
+      }
+    },
+    {
+      "id": "speed_fast",
+      "label": "Fast-forward",
+      "help": "Hold the fast-forward key or button. Sound is set below.",
+      "tab": "Display",
+      "page": "speed",
+      "group": "Fast-forward and slow motion",
+      "control": "dropdown",
+      "choices": [
+        {
+          "label": "x2",
+          "set": {
+            "speed/fast": "2"
+          }
+        },
+        {
+          "label": "x3",
+          "set": {
+            "speed/fast": "3"
+          }
+        },
+        {
+          "label": "x4",
+          "set": {
+            "speed/fast": "4"
+          }
+        },
+        {
+          "label": "x8",
+          "set": {
+            "speed/fast": "8"
+          }
+        }
+      ],
+      "defaults": {
+        "speed/fast": "2"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Avance rapide",
+          "help": "Maintenir la touche ou le bouton d'avance rapide. Le son se règle plus bas.",
+          "group": "Avance rapide et ralenti"
+        }
+      }
+    },
+    {
+      "id": "speed_slow",
+      "label": "Slow motion",
+      "help": "Hold the slow-motion key or button.",
+      "tab": "Display",
+      "page": "speed",
+      "group": "Fast-forward and slow motion",
+      "control": "dropdown",
+      "choices": [
+        {
+          "label": "x0.5",
+          "set": {
+            "speed/slow": "0.5"
+          }
+        },
+        {
+          "label": "x0.25",
+          "set": {
+            "speed/slow": "0.25"
+          }
+        },
+        {
+          "label": "x0.1",
+          "set": {
+            "speed/slow": "0.1"
+          }
+        }
+      ],
+      "defaults": {
+        "speed/slow": "0.5"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Ralenti",
+          "help": "Maintenir la touche ou le bouton de ralenti.",
+          "group": "Avance rapide et ralenti",
+          "choices": [
+            "x0,5",
+            "x0,25",
+            "x0,1"
+          ]
+        }
+      }
+    },
+    {
+      "id": "speed_audio",
+      "label": "Sound at other speeds",
+      "help": "Off mutes the game while it runs faster or slower.",
+      "tab": "Display",
+      "page": "speed",
+      "group": "Fast-forward and slow motion",
+      "control": "toggle",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "speed/audio": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "speed/audio": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "speed/audio": "true"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Son aux autres vitesses",
+          "help": "Désactivé : le jeu est muet en avance rapide et en ralenti.",
+          "group": "Avance rapide et ralenti",
+          "choices": [
+            "Désactivé",
+            "Activé"
+          ]
+        }
+      }
+    },
+    {
+      "id": "speed_keys",
+      "label": "Speed keys",
+      "help": "Held, not toggled. Esc cancels a capture.",
+      "tab": "Display",
+      "page": "speed",
+      "group": "Speed keys",
+      "bindings": {
+        "separator": "|",
+        "max": 2,
+        "names": {
+          "Caps Lock": "CapsLock",
+          "Page Up": "PageUp",
+          "Page Down": "PageDown"
+        },
+        "actions": [
+          {
+            "label": "Fast-forward",
+            "key": "speed/fast_key"
+          },
+          {
+            "label": "Slow motion",
+            "key": "speed/slow_key"
+          }
+        ]
+      },
+      "defaults": {
+        "speed/fast_key": "Tab",
+        "speed/slow_key": "Caps Lock"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Touches de vitesse",
+          "help": "Maintenues, pas basculées. Échap annule une capture.",
+          "group": "Touches de vitesse",
+          "actions": [
+            "Avance rapide",
+            "Ralenti"
+          ]
+        }
+      }
+    },
+    {
+      "id": "speed_pad",
+      "label": "Speed buttons",
+      "help": "Held, not toggled. Names are Xbox positions.",
+      "tab": "Display",
+      "page": "speed",
+      "group": "Speed buttons",
+      "bindings": {
+        "separator": "|",
+        "max": 2,
+        "names": {},
+        "actions": [
+          {
+            "label": "Fast-forward",
+            "key": "speed/fast_pad",
+            "pad": true
+          },
+          {
+            "label": "Slow motion",
+            "key": "speed/slow_pad",
+            "pad": true
+          }
+        ]
+      },
+      "defaults": {
+        "speed/fast_pad": "R3",
+        "speed/slow_pad": "L3"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Boutons de vitesse",
+          "help": "Maintenus, pas basculés. Les noms sont les positions Xbox.",
+          "group": "Boutons de vitesse",
+          "actions": [
+            "Avance rapide",
+            "Ralenti"
+          ]
+        }
+      }
+    },
+    {
+      "id": "capture_keys",
+      "label": "Capture keys",
+      "help": "F1, F8, F9 and F10 are reserved.",
+      "tab": "Display",
+      "page": "capture",
+      "group": "Capture keys",
+      "bindings": {
+        "separator": "|",
+        "max": 2,
+        "names": {},
+        "actions": [
+          {
+            "label": "Screenshot",
+            "key": "capture/screenshot_key"
+          },
+          {
+            "label": "Video recording (start / stop)",
+            "key": "capture/video_key"
+          }
+        ]
+      },
+      "defaults": {
+        "capture/screenshot_key": "F12",
+        "capture/video_key": "F11"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Touches de capture",
+          "help": "F1, F8, F9 et F10 sont réservées.",
+          "group": "Touches de capture",
+          "actions": [
+            "Capture d'écran",
+            "Enregistrement vidéo (démarrer / arrêter)"
+          ]
+        }
+      }
+    },
+    {
+      "id": "capture_quality",
+      "label": "Video quality",
+      "help": "Smaller files, or a better picture. The sound is not recorded.",
+      "tab": "Display",
+      "page": "capture",
+      "group": "Video quality",
+      "control": "segmented",
+      "choices": [
+        {
+          "label": "Smaller",
+          "set": {
+            "capture/video_crf": "28"
+          }
+        },
+        {
+          "label": "Balanced",
+          "set": {
+            "capture/video_crf": "23"
+          }
+        },
+        {
+          "label": "Better",
+          "set": {
+            "capture/video_crf": "18"
+          }
+        }
+      ],
+      "defaults": {
+        "capture/video_crf": "23"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Qualité vidéo",
+          "help": "Fichiers plus petits, ou meilleure image. Le son n'est pas enregistré.",
+          "group": "Qualité vidéo",
+          "choices": [
+            "Léger",
+            "Équilibrée",
+            "Meilleure"
+          ]
+        }
+      }
+    },
+    {
+      "id": "capture_screenshot_dir",
+      "label": "Screenshots folder",
+      "help": "Empty: the \"screenshots\" folder of the game's data.",
+      "tab": "Display",
+      "page": "capture",
+      "group": "Folders and ffmpeg",
+      "text": {
+        "key": "capture/screenshot_dir"
+      },
+      "defaults": {
+        "capture/screenshot_dir": "\"\""
+      },
+      "l10n": {
+        "fr": {
+          "label": "Dossier des captures",
+          "help": "Vide : le dossier « screenshots » des données du jeu.",
+          "group": "Dossiers et ffmpeg"
+        }
+      }
+    },
+    {
+      "id": "capture_video_dir",
+      "label": "Videos folder",
+      "help": "Empty: the \"videos\" folder of the game's data.",
+      "tab": "Display",
+      "page": "capture",
+      "group": "Folders and ffmpeg",
+      "text": {
+        "key": "capture/video_dir"
+      },
+      "defaults": {
+        "capture/video_dir": "\"\""
+      },
+      "l10n": {
+        "fr": {
+          "label": "Dossier des vidéos",
+          "help": "Vide : le dossier « videos » des données du jeu.",
+          "group": "Dossiers et ffmpeg"
+        }
+      }
+    },
+    {
+      "id": "capture_ffmpeg",
+      "label": "ffmpeg",
+      "help": "The program that encodes videos: a name found in the PATH, or a full path.",
+      "tab": "Display",
+      "page": "capture",
+      "group": "Folders and ffmpeg",
+      "text": {
+        "key": "capture/ffmpeg"
+      },
+      "defaults": {
+        "capture/ffmpeg": "\"ffmpeg\""
+      },
+      "l10n": {
+        "fr": {
+          "label": "ffmpeg",
+          "help": "Le programme qui encode les vidéos : un nom trouvé dans le PATH, ou un chemin complet.",
+          "group": "Dossiers et ffmpeg"
+        }
+      }
+    },
+    {
+      "id": "card_copies",
+      "label": "Copies kept",
+      "help": "A copy of the card is made at every start. 0 = off.",
+      "tab": "Saves",
+      "page": "memory-card",
+      "group": "Card backups",
+      "control": "dropdown",
+      "choices": [
+        {
+          "label": "0",
+          "set": {
+            "memory_card/copies": "0"
+          }
+        },
+        {
+          "label": "3",
+          "set": {
+            "memory_card/copies": "3"
+          }
+        },
+        {
+          "label": "5",
+          "set": {
+            "memory_card/copies": "5"
+          }
+        },
+        {
+          "label": "10",
+          "set": {
+            "memory_card/copies": "10"
+          }
+        },
+        {
+          "label": "20",
+          "set": {
+            "memory_card/copies": "20"
+          }
+        }
+      ],
+      "defaults": {
+        "memory_card/copies": "5"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Copies conservées",
+          "help": "Une copie de la carte est faite à chaque démarrage. 0 = désactivé.",
+          "group": "Sauvegardes de la carte"
+        }
+      }
+    },
+    {
+      "id": "card_import_dir",
+      "label": "Import folder",
+      "help": "The .gci files in it are put on the card at the next start. Empty: the \"import\" folder of the data.",
+      "tab": "Saves",
+      "page": "memory-card",
+      "group": "Import saves",
+      "text": {
+        "key": "memory_card/import_dir"
+      },
+      "defaults": {
+        "memory_card/import_dir": "\"\""
+      },
+      "l10n": {
+        "fr": {
+          "label": "Dossier d'import",
+          "help": "Les fichiers .gci qu'il contient sont mis sur la carte au prochain démarrage. Vide : le dossier « import » des données.",
+          "group": "Importer des sauvegardes"
+        }
+      }
+    },
+    {
+      "id": "card_export_dir",
+      "label": "Export folder",
+      "help": "Where the exported .gci files and the card copy go. Empty: the \"export\" folder of the data.",
+      "tab": "Saves",
+      "page": "memory-card",
+      "group": "Export",
+      "text": {
+        "key": "memory_card/export_dir"
+      },
+      "defaults": {
+        "memory_card/export_dir": "\"\""
+      },
+      "l10n": {
+        "fr": {
+          "label": "Dossier d'export",
+          "help": "Où vont les fichiers .gci exportés et la copie de la carte. Vide : le dossier « export » des données.",
+          "group": "Exporter"
+        }
+      }
+    },
+    {
+      "id": "cheats_folder",
+      "label": "Cheat files folder",
+      "help": "Dolphin-style INI files (GAMEID.ini, [Gecko] and [Gecko_Enabled]). Empty: the \"cheats\" folder of the data.",
+      "tab": "Game",
+      "page": "cheats",
+      "group": "Gecko codes",
+      "text": {
+        "key": "cheats/folder"
+      },
+      "defaults": {
+        "cheats/folder": "\"\""
+      },
+      "l10n": {
+        "fr": {
+          "label": "Dossier des fichiers de cheats",
+          "help": "Fichiers INI au format Dolphin (GAMEID.ini, [Gecko] et [Gecko_Enabled]). Vide : le dossier « cheats » des données.",
+          "group": "Codes Gecko"
+        }
       }
     },
     {

@@ -57,6 +57,7 @@ struct Dynamic {
 struct Localized {
     std::string label, help, group, empty_label;
     std::vector<std::string> choices;  // one label per choice, in order; shorter lists leave the rest untranslated
+    std::vector<std::string> actions;  // bindings: one label per action, in order
 };
 
 struct Setting {

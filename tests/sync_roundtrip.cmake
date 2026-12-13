@@ -10,7 +10,7 @@ if(NOT _rc EQUAL 0)
     message(FATAL_ERROR "cannot copy ${SOURCE}")
 endif()
 
-set(_args "${WORK}/game.json" --fragment "${FRAGMENT_DIR}/settings-manifest.json" --fragment "${FRAGMENT_DIR}/bindings-gamecube.json")
+set(_args "${WORK}/game.json" --fragment "${FRAGMENT_DIR}/settings-manifest.json" --fragment "${FRAGMENT_DIR}/bindings-gamecube.json" --fragment "${FRAGMENT_DIR}/features-manifest.json")
 
 execute_process(COMMAND "${PYTHON}" "${SYNC}" ${_args} RESULT_VARIABLE _rc OUTPUT_VARIABLE _out ERROR_VARIABLE _err)
 if(NOT _rc EQUAL 0)

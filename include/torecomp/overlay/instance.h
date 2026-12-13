@@ -51,6 +51,10 @@ public:
     bool set_number(const Setting& s, double value, std::string& error);
     bool set_keys(const Setting& s, const BindingAction& action, const std::vector<std::string>& names, std::string& error);
     bool set_text(const Setting& s, const std::string& value, std::string& error);
+    // Writes one key of a config no setting describes (state a Host row keeps: the cheats that are on, a play time...):
+    // `toml_value` is the TOML text of the value (`"\"a|b\""`, `true`, `3`). Same rules as the other writes: the file is
+    // re-read first, edited in place and replaced atomically; refused when the config is not declared or unwritable.
+    bool set_raw(const std::string& config, const std::string& key, const std::string& toml_value, std::string& error);
 
     // Re-reads the files (the launcher may have changed them); true when a value changed.
     bool reload();

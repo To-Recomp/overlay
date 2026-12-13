@@ -415,6 +415,26 @@ static void test_where_the_file_is() {
           fs::exists(dir.path / "docs" / "d.toml") && fs::exists(dir.path / "l" / "e.toml") && fs::exists(dir.path / "c" / "f.toml"));
 }
 
+static void test_set_raw_for_state_no_setting_describes() {
+    TempDir dir;
+    spit(dir.path / "game.toml", kGameToml);
+    const auto inst = open(controls_manifest(), dir.path);
+    std::string error;
+    const uint64_t before = inst->generation();
+    CHECK(inst->set_raw("main", "cheats/enabled", "\"a|b\"", error));
+    CHECK(inst->generation() > before);
+    CHECK(inst->raw("main", "cheats/enabled") == "\"a|b\"");
+    CHECK(inst->set_raw("main", "cheats/enabled", "\"a\"", error));  // replaced in place
+    CHECK_TEXT(slurp(dir.path / "game.toml"),
+               std::string(kGameToml) + "\n[cheats]\nenabled = \"a\"\n");
+    // Refused: an undeclared config, a missing key or a value that is not one line.
+    const std::string text = slurp(dir.path / "game.toml");
+    CHECK(!inst->set_raw("nowhere", "k", "1", error) && contains(error, "isn't declared"));
+    CHECK(!inst->set_raw("main", "", "1", error));
+    CHECK(!inst->set_raw("main", "k", "1\n2", error));
+    CHECK_TEXT(slurp(dir.path / "game.toml"), text);
+}
+
 static void test_crlf_files_stay_crlf() {
     TempDir dir;
     spit(dir.path / "game.toml", "vsync = true\r\n[audio]\r\nvolume = 0.25\r\n");
@@ -439,6 +459,7 @@ void run_instance_tests() {
     test_reload_and_generation();
     test_write_failure_changes_nothing();
     test_json_config();
+    test_set_raw_for_state_no_setting_describes();
     test_where_the_file_is();
     test_crlf_files_stay_crlf();
 }

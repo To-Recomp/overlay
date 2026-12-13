@@ -62,10 +62,43 @@ static void test_shared_fragment() {
     CHECK(contains(alone, "`keyboard`") && contains(alone, "`input` isn't declared"));  // it is merged into a manifest
 }
 
+static void test_features_fragment() {
+    // Merged into the shared fragment it has the `input`/`main` configs it writes to.
+    const Manifest base = parse_ok(slurp(fs::path(TOREC_FIXTURES_DIR) / "synced.json"));
+    const auto S = [&](const char* id) -> const Setting& { return find_setting(base, id); };
+    CHECK(page_of(S("speed_fast")) == "speed" && page_of(S("speed_keys")) == "speed" && page_of(S("capture_keys")) == "capture");
+    CHECK(page_of(S("card_copies")) == "memory-card" && page_of(S("cheats_folder")) == "cheats");
+    CHECK(S("speed_fast").choices.size() == 4 && S("speed_fast").choices[3].set.at("speed/fast") == "8");
+    CHECK(S("speed_slow").choices[2].set.at("speed/slow") == "0.1");
+    CHECK(S("speed_audio").style == ChoiceStyle::Toggle && S("speed_audio").defaults.at("speed/audio") == "true");
+    const Setting& keys = S("speed_keys");
+    CHECK(keys.kind == ControlKind::Bindings && keys.bindings.actions.size() == 2 && !keys.bindings.actions[0].pad &&
+          keys.defaults.at("speed/fast_key") == "Tab" && keys.bindings.names.at("Caps Lock") == "CapsLock");
+    CHECK(S("speed_pad").bindings.actions[0].pad && S("speed_pad").defaults.at("speed/fast_pad") == "R3");
+    CHECK(S("capture_keys").defaults.at("capture/screenshot_key") == "F12" && S("capture_keys").defaults.at("capture/video_key") == "F11");
+    CHECK(S("capture_quality").choices[1].set.at("capture/video_crf") == "23");
+    CHECK(S("capture_ffmpeg").text_key == "capture/ffmpeg" && S("capture_screenshot_dir").text_key == "capture/screenshot_dir");
+    // Every setting of the fragment is translated.
+    size_t first = 0;
+    while (first < base.settings.size() && base.settings[first].id != "speed_fast") ++first;
+    CHECK(first + 14 <= base.settings.size() && base.settings[first + 13].id == "cheats_folder");  // the fragment's 14 settings, in a row
+    for (size_t i = first; i < first + 14 && i < base.settings.size(); ++i) {
+        const Setting& s = base.settings[i];
+        const auto fr = s.l10n.find("fr");
+        CHECK(fr != s.l10n.end() && !fr->second.label.empty() && !fr->second.help.empty() && !fr->second.group.empty());
+        if (fr != s.l10n.end() && !s.choices.empty() && !fr->second.choices.empty()) CHECK(fr->second.choices.size() == s.choices.size());
+        // The bindings' actions are translated too, one label for each.
+        if (fr != s.l10n.end() && s.kind == ControlKind::Bindings) CHECK(fr->second.actions.size() == s.bindings.actions.size());
+    }
+}
+
 static void test_merged_manifest() {
     const Manifest m = parse_ok(slurp(fs::path(TOREC_FIXTURES_DIR) / "synced.json"));  // unsynced.json + both fragments
     CHECK((ids_of(m) == std::vector<std::string>{"aspect", "fullscreen", "vsync", "stats", "overlay_scale", "volume", "device", "glyphs",
-                                                 "stick_deadzone", "overlay_language", "keyboard", "gamepad",
+                                                 "stick_deadzone", "overlay_language", "keyboard", "gamepad", "speed_fast", "speed_slow",
+                                                 "speed_audio", "speed_keys", "speed_pad", "capture_keys", "capture_quality",
+                                                 "capture_screenshot_dir", "capture_video_dir", "capture_ffmpeg", "card_copies",
+                                                 "card_import_dir", "card_export_dir", "cheats_folder",
                                                  "language"}));  // the game's own entry stays after
     CHECK(find_setting(m, "volume").slider.max == 1);  // the fragment replaced the game's older entry of the same id
     CHECK(m.configs.size() == 2 && m.configs[0].paths[0] == "{data}/settings.toml");
@@ -78,6 +111,7 @@ static void test_merged_manifest() {
     CHECK(gamepad.bindings.actions.size() == 12 && std::all_of(gamepad.bindings.actions.begin(), gamepad.bindings.actions.end(),
                                                                 [](const BindingAction& a) { return a.pad; }));
     CHECK(gamepad.defaults.at("gamepad/l") == "LT|LB");
+    CHECK(keyboard.l10n.at("fr").actions.size() == 20 && keyboard.l10n.at("fr").actions[8] == "Croix haut" && gamepad.l10n.at("fr").actions.size() == 12);
 
     const Manifest old = parse_ok(slurp(fs::path(TOREC_FIXTURES_DIR) / "unsynced.json"));  // `inputs`, `prepare`... are ignored
     CHECK((ids_of(old) == std::vector<std::string>{"volume", "language"}) && find_setting(old, "volume").slider.max == 2);
@@ -137,6 +171,7 @@ static void test_a_game_with_the_fragments() {
 
 void run_shipped_tests() {
     test_shared_fragment();
+    test_features_fragment();
     test_merged_manifest();
     test_a_game_with_the_fragments();
 }

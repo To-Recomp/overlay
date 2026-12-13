@@ -92,7 +92,7 @@ static void test_pages_and_l10n() {
         R"({"id":"b","label":"B","tab":"Saves","page":"quick-saves",)" + tx + R"(},)" +
         R"({"id":"c","label":"C",)" + tx + R"(,"l10n":{"fr":{"label":"Cé","help":"Aide","group":"Groupe","empty_label":"Aucun"},"de":{}}},)" +
         R"({"id":"d","label":"D","choices":[{"label":"Off","set":{"k":"false"}},{"label":"On","set":{"k":"true"}}],)" +
-        R"("l10n":{"fr":{"choices":["Arrêt","Marche"]}}})"));
+        R"("l10n":{"fr":{"choices":["Arrêt","Marche"],"actions":["Un","Deux"]}}})"));
     // Without `page`, the launcher's tab picks the overlay's page; `page` wins over the tab.
     CHECK(page_of(find_setting(m, "a")) == "video");
     CHECK(page_of(find_setting(m, "b")) == "quick-saves");
@@ -101,6 +101,7 @@ static void test_pages_and_l10n() {
     CHECK(c.l10n.size() == 2 && c.l10n.at("fr").label == "Cé" && c.l10n.at("fr").help == "Aide" && c.l10n.at("fr").group == "Groupe" &&
           c.l10n.at("fr").empty_label == "Aucun" && c.l10n.at("de").label.empty());
     CHECK((find_setting(m, "d").l10n.at("fr").choices == std::vector<std::string>{"Arrêt", "Marche"}));
+    CHECK((find_setting(m, "d").l10n.at("fr").actions == std::vector<std::string>{"Un", "Deux"}));
     for (const char* tab : {"Display", "Graphics", "Audio", "Controls", "Saves", "Game"}) {
         Setting s;
         s.tab = tab;
@@ -147,6 +148,7 @@ static void test_rejections() {
         {with_main(R"({"id":"a","label":"A","page":3,)" + text + "}"), "`page` must be a string"},
         {with_main(R"({"id":"a","label":"A","l10n":[],)" + text + "}"), "`l10n` must be an object"},
         {with_main(R"({"id":"a","label":"A","l10n":{"fr":{"choices":[1]}},)" + text + "}"), "must be a string"},
+        {with_main(R"({"id":"a","label":"A","l10n":{"fr":{"actions":"x"}},)" + text + "}"), "`actions` must be a list"},
         // choices
         {with_main(R"({"id":"a","label":"A","choices":[]})"), "`choices` is empty"},
         {with_main(R"({"id":"a","label":"A","choices":[{"label":"x"}]})"), "needs a `set`"},

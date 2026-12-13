@@ -116,11 +116,14 @@ Localized parse_localized(const json& value, const std::string& where) {
     l.help = opt_string(o, "help", where).value_or("");
     l.group = opt_string(o, "group", where).value_or("");
     l.empty_label = opt_string(o, "empty_label", where).value_or("");
-    if (const json* choices = member(o, "choices")) {
-        if (!choices->is_array()) fail(where + ": `choices` must be a list");
-        for (const json& c : *choices) {
-            if (!c.is_string()) fail(where + ": every entry of `choices` must be a string");
-            l.choices.push_back(c.get<std::string>());
+    for (const char* key : {"choices", "actions"}) {
+        const json* list = member(o, key);
+        if (!list) continue;
+        if (!list->is_array()) fail(where + ": `" + key + "` must be a list");
+        std::vector<std::string>& into = std::string(key) == "choices" ? l.choices : l.actions;
+        for (const json& c : *list) {
+            if (!c.is_string()) fail(where + ": every entry of `" + key + "` must be a string");
+            into.push_back(c.get<std::string>());
         }
     }
     return l;

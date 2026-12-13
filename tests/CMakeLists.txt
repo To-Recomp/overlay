@@ -24,7 +24,8 @@ find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
     set(_sync ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/sync-manifest.py)
     set(_fragments --fragment ${PROJECT_SOURCE_DIR}/packaging/settings-manifest.json
-                   --fragment ${PROJECT_SOURCE_DIR}/packaging/bindings-gamecube.json)
+                   --fragment ${PROJECT_SOURCE_DIR}/packaging/bindings-gamecube.json
+                   --fragment ${PROJECT_SOURCE_DIR}/packaging/features-manifest.json)
     add_test(NAME sync_manifest_up_to_date
         COMMAND ${_sync} ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/synced.json ${_fragments} --check)
     add_test(NAME sync_manifest_detects_a_stale_manifest
@@ -47,5 +48,6 @@ if(BASH_PROGRAM AND Python3_Interpreter_FOUND)
     add_test(NAME manifest_check_script
         COMMAND ${BASH_PROGRAM} ${PROJECT_SOURCE_DIR}/tools/manifest-check.sh
                 --bindings ${PROJECT_SOURCE_DIR}/packaging/bindings-gamecube.json
+                --fragment ${PROJECT_SOURCE_DIR}/packaging/features-manifest.json
                 ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/synced.json)
 endif()

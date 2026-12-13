@@ -465,9 +465,14 @@ struct Instance::Impl {
     template <class Edit>
     bool write(const Setting& s, std::string& error, Edit edit) {
         if (refuse_unwritable(s, error)) return false;
-        const ConfigFile* config = config_of(s.config);
+        return write_config(s.config, error, std::move(edit));
+    }
+
+    template <class Edit>
+    bool write_config(const std::string& config_id, std::string& error, Edit edit) {
+        const ConfigFile* config = config_of(config_id);
         if (!config) {
-            error = "config `" + s.config + "` isn't declared";
+            error = "config `" + config_id + "` isn't declared";
             return false;
         }
         File work = File::load(*config, paths);
@@ -477,7 +482,7 @@ struct Instance::Impl {
         }
         if (!edit(work, error)) return false;
         if (!write_text_file(work.path, work.text(), error)) return false;
-        files.insert_or_assign(s.config, std::move(work));
+        files.insert_or_assign(config_id, std::move(work));
         values.clear();
         action_keys.clear();
         ++generation;
@@ -603,6 +608,14 @@ bool Instance::set_keys(const Setting& s, const BindingAction& action, const std
         joined += (i ? b.separator : "") + (theirs == b.names.end() ? name : theirs->second);
     }
     return impl_->write(s, error, [&](File& f, std::string& err) { return f.set_string(found->key, joined, err); });
+}
+
+bool Instance::set_raw(const std::string& config, const std::string& key, const std::string& toml_value, std::string& error) {
+    if (key.empty() || has_control_character(key) || toml_value.empty() || has_control_character(toml_value)) {
+        error = "set_raw needs a key and a one-line TOML value.";
+        return false;
+    }
+    return impl_->write_config(config, error, [&](File& f, std::string& err) { return f.set_raw(key, toml_value, err); });
 }
 
 bool Instance::set_text(const Setting& s, const std::string& value, std::string& error) {

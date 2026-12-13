@@ -10,7 +10,29 @@
         "fr": {
           "label": "Clavier",
           "help": "Jusqu'à deux touches par commande. F1 et F10 sont réservées au menu du jeu.",
-          "group": "Clavier"
+          "group": "Clavier",
+          "actions": [
+            "A",
+            "B",
+            "X",
+            "Y",
+            "Start",
+            "Z",
+            "L",
+            "R",
+            "Croix haut",
+            "Croix bas",
+            "Croix gauche",
+            "Croix droite",
+            "Stick haut",
+            "Stick bas",
+            "Stick gauche",
+            "Stick droite",
+            "Stick C haut",
+            "Stick C bas",
+            "Stick C gauche",
+            "Stick C droite"
+          ]
         }
       },
       "in": "input",
@@ -137,7 +159,21 @@
         "fr": {
           "label": "Manette",
           "help": "Boutons uniquement ; les sticks se règlent dans le menu du jeu (F1, ou le bouton Guide). Les noms sont les positions Xbox : A au sud, B à l'est, X à l'ouest, Y au nord.",
-          "group": "Boutons de la manette"
+          "group": "Boutons de la manette",
+          "actions": [
+            "A",
+            "B",
+            "X",
+            "Y",
+            "Start",
+            "Z",
+            "L",
+            "R",
+            "Croix haut",
+            "Croix bas",
+            "Croix gauche",
+            "Croix droite"
+          ]
         }
       },
       "in": "input",
