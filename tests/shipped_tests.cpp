@@ -22,7 +22,8 @@ static std::vector<std::string> ids_of(const Manifest& m) {
 
 static void test_shared_fragment() {
     const Manifest m = parse_ok(slurp(fs::path(TOREC_PACKAGING_DIR) / "settings-manifest.json"));
-    CHECK((ids_of(m) == std::vector<std::string>{"fullscreen", "vsync", "aspect", "stats", "volume", "device", "glyphs", "stick_deadzone"}));
+    CHECK((ids_of(m) == std::vector<std::string>{"aspect", "fullscreen", "vsync", "stats", "overlay_scale", "volume", "device", "glyphs",
+                                                 "stick_deadzone", "overlay_language"}));
     CHECK(m.configs.size() == 2 && m.configs[0].id == "main" && m.configs[0].paths[0] == "{data}/settings.toml" &&
           m.configs[1].id == "input" && m.configs[1].paths[0] == "{data}/input.toml");
 
@@ -30,7 +31,19 @@ static void test_shared_fragment() {
     CHECK(find_setting(m, "vsync").style == ChoiceStyle::Toggle);
     CHECK(find_setting(m, "aspect").style == ChoiceStyle::Dropdown && find_setting(m, "aspect").choices.size() == 4);
     const Setting& stats = find_setting(m, "stats");
-    CHECK(stats.advanced && stats.style == ChoiceStyle::Segmented && stats.choices[1].set.at("video/stats") == "\"fps\"");
+    CHECK(stats.style == ChoiceStyle::Segmented && stats.choices.size() == 3 && stats.choices[1].set.at("video/stats") == "\"fps\"" &&
+          stats.choices[2].set.at("video/stats") == "\"detailed\"");
+    CHECK(page_of(stats) == "video" && stats.l10n.at("fr").choices.size() == 3);
+    const Setting& scale = find_setting(m, "overlay_scale");
+    CHECK(scale.slider.key == "overlay/scale" && scale.slider.percent && scale.slider.min == 0.75 && scale.slider.max == 1.5);
+    const Setting& language = find_setting(m, "overlay_language");
+    CHECK(page_of(language) == "language" && language.choices.size() == 2 && language.choices[1].set.at("overlay/language") == "\"fr\"");
+    // The fragment is translated into French: every row has a label, and the choices as many labels as there are choices.
+    for (const Setting& s : m.settings) {
+        const auto fr = s.l10n.find("fr");
+        CHECK(fr != s.l10n.end() && !fr->second.label.empty());
+        if (fr != s.l10n.end() && !fr->second.choices.empty()) CHECK(fr->second.choices.size() == s.choices.size());
+    }
     const Setting& volume = find_setting(m, "volume");
     CHECK(volume.tab == "Audio" && volume.slider.key == "audio/volume" && volume.slider.max == 1);
 
@@ -51,8 +64,9 @@ static void test_shared_fragment() {
 
 static void test_merged_manifest() {
     const Manifest m = parse_ok(slurp(fs::path(TOREC_FIXTURES_DIR) / "synced.json"));  // unsynced.json + both fragments
-    CHECK((ids_of(m) == std::vector<std::string>{"fullscreen", "vsync", "aspect", "stats", "volume", "device", "glyphs", "stick_deadzone",
-                                                 "keyboard", "gamepad", "language"}));  // the game's own entry stays after
+    CHECK((ids_of(m) == std::vector<std::string>{"aspect", "fullscreen", "vsync", "stats", "overlay_scale", "volume", "device", "glyphs",
+                                                 "stick_deadzone", "overlay_language", "keyboard", "gamepad",
+                                                 "language"}));  // the game's own entry stays after
     CHECK(find_setting(m, "volume").slider.max == 1);  // the fragment replaced the game's older entry of the same id
     CHECK(m.configs.size() == 2 && m.configs[0].paths[0] == "{data}/settings.toml");
 
@@ -79,6 +93,8 @@ static void test_a_game_with_the_fragments() {
 
     // The defaults of the fragment, with no settings.toml.
     CHECK(inst.read(S("fullscreen")).choice == 0 && inst.read(S("vsync")).choice == 1 && inst.read(S("aspect")).choice == 0);
+    CHECK(inst.read(S("overlay_scale")).number == 1.0 && inst.read(S("overlay_language")).choice == 0);
+    CHECK(inst.raw("main", "overlay/language") == "\"en\"");
     CHECK(inst.read(S("stats")).choice == 0 && inst.read(S("volume")).number == 1.0);
     CHECK(inst.read(S("device")).known && inst.read(S("device")).dynamic.empty());
     CHECK(inst.read(S("language")).choice == 1);  // the game's own entry: its default is "en"

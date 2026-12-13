@@ -6,6 +6,13 @@
       "help": "Up to two keys per control. F1 and F10 are reserved for the in-game menu.",
       "tab": "Controls",
       "group": "Keyboard",
+      "l10n": {
+        "fr": {
+          "label": "Clavier",
+          "help": "Jusqu'à deux touches par commande. F1 et F10 sont réservées au menu du jeu.",
+          "group": "Clavier"
+        }
+      },
       "in": "input",
       "bindings": {
         "separator": "|",
@@ -126,6 +133,13 @@
       "help": "Buttons only; the sticks are set in the in-game menu (F1, or the Guide button). Names are Xbox positions: A south, B east, X west, Y north.",
       "tab": "Controls",
       "group": "Gamepad",
+      "l10n": {
+        "fr": {
+          "label": "Manette",
+          "help": "Boutons uniquement ; les sticks se règlent dans le menu du jeu (F1, ou le bouton Guide). Les noms sont les positions Xbox : A au sud, B à l'est, X à l'ouest, Y au nord.",
+          "group": "Boutons de la manette"
+        }
+      },
       "in": "input",
       "bindings": {
         "separator": "|",

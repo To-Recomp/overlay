@@ -12,9 +12,52 @@
 
 namespace torecomp::overlay {
 
+// What a runtime shows on the pages that only it can fill: the speed, capture, memory card, quick saves, mods and cheats
+// pages (and any other page, next to the manifest's settings). A page is a list of sections; a section is a titled card
+// of rows. The host builds them from its live state and the overlay asks again every half second and after each
+// `row_event`, so a row is never more than a description of what is true now.
+struct HostRow {
+    enum class Kind {
+        Info,     // `value` shown at the right (a status, a path, a date); nothing to do
+        Buttons,  // one button per `buttons` entry at the right
+        Toggle,   // a switch, `on`
+        Choice,   // a dropdown over `items`, `index` selected
+    };
+    Kind kind = Kind::Info;
+    std::string id;     // what `row_event` gets back; unique within the page
+    std::string label;
+    std::string help;   // the line under the label (a key hint, a date, a warning...)
+    std::string value;  // Info: the text; Buttons: shown before the buttons (a key: "F12")
+    bool on = false;
+    int index = 0;
+    std::vector<std::string> items;
+    std::vector<std::string> buttons;
+    bool enabled = true;
+    bool confirm = false;  // Buttons: the first click only arms the button ("Click again"), the second one acts
+    bool danger = false;   // Buttons: drawn in the danger colour
+};
+
+struct HostSection {
+    std::string title;
+    std::string note;  // a paragraph under the card (an explanation, an empty state); may be all there is
+    std::vector<HostRow> rows;
+};
+
 class Host {
 public:
     virtual ~Host() = default;
+
+    // The pages (ids of page_ids(): "speed", "capture", "quick-saves", "mods", "cheats"...) this runtime fills with
+    // `sections()`. A page with no setting in the manifest and no id here is not shown.
+    virtual std::vector<std::string> pages() { return {}; }
+    // The sections of one of those pages, after the manifest's settings of the same page.
+    virtual std::vector<HostSection> sections(const std::string& /*page*/) { return {}; }
+    // The player acted on a row: Toggle 0 / 1, Choice the new index, Buttons the index of the button pressed.
+    virtual void row_event(const std::string& /*page*/, const std::string& /*row*/, int /*value*/) {}
+
+    // The Restart entry of the navigation exists only when the program can start the game over; `restart()` does it.
+    virtual bool can_restart() { return false; }
+    virtual void restart() {}
 
     // The items of a dynamic list (`Dynamic::list`): "audio.devices", "gamepads"... Empty when unknown.
     virtual std::vector<std::string> list(const std::string& /*name*/) { return {}; }

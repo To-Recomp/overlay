@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Manifest::parse: the launcher's structural rules, the choice styles and the `dynamic` extension.
+#include <algorithm>
+
 #include "test_util.h"
 
 using namespace torecomp::overlay;
@@ -83,6 +85,30 @@ static void test_dynamic() {
                    "only applies to `choices`"));
 }
 
+static void test_pages_and_l10n() {
+    const std::string tx = R"("text":{"key":"k"})";
+    const Manifest m = parse_ok(with_main(
+        R"({"id":"a","label":"A","tab":"Graphics",)" + tx + R"(},)" +
+        R"({"id":"b","label":"B","tab":"Saves","page":"quick-saves",)" + tx + R"(},)" +
+        R"({"id":"c","label":"C",)" + tx + R"(,"l10n":{"fr":{"label":"Cé","help":"Aide","group":"Groupe","empty_label":"Aucun"},"de":{}}},)" +
+        R"({"id":"d","label":"D","choices":[{"label":"Off","set":{"k":"false"}},{"label":"On","set":{"k":"true"}}],)" +
+        R"("l10n":{"fr":{"choices":["Arrêt","Marche"]}}})"));
+    // Without `page`, the launcher's tab picks the overlay's page; `page` wins over the tab.
+    CHECK(page_of(find_setting(m, "a")) == "video");
+    CHECK(page_of(find_setting(m, "b")) == "quick-saves");
+    CHECK(page_of(find_setting(m, "c")) == "game");
+    const Setting& c = find_setting(m, "c");
+    CHECK(c.l10n.size() == 2 && c.l10n.at("fr").label == "Cé" && c.l10n.at("fr").help == "Aide" && c.l10n.at("fr").group == "Groupe" &&
+          c.l10n.at("fr").empty_label == "Aucun" && c.l10n.at("de").label.empty());
+    CHECK((find_setting(m, "d").l10n.at("fr").choices == std::vector<std::string>{"Arrêt", "Marche"}));
+    for (const char* tab : {"Display", "Graphics", "Audio", "Controls", "Saves", "Game"}) {
+        Setting s;
+        s.tab = tab;
+        const std::vector<std::string>& ids = page_ids();
+        CHECK(std::find(ids.begin(), ids.end(), page_of(s)) != ids.end());  // every tab lands on a page that exists
+    }
+}
+
 static void test_config_rules() {
     // `file` is a path or a list of {path, if}; the paths are kept, `if` is ignored.
     const Manifest m = parse_ok(
@@ -117,6 +143,10 @@ static void test_rejections() {
         // configs and tabs
         {with_main(R"({"id":"a","label":"A","in":"nowhere",)" + text + "}"), "isn't declared"},
         {with_main(R"({"id":"a","label":"A","tab":"Nope",)" + text + "}"), "unknown tab"},
+        {with_main(R"({"id":"a","label":"A","page":"nope",)" + text + "}"), "unknown page"},
+        {with_main(R"({"id":"a","label":"A","page":3,)" + text + "}"), "`page` must be a string"},
+        {with_main(R"({"id":"a","label":"A","l10n":[],)" + text + "}"), "`l10n` must be an object"},
+        {with_main(R"({"id":"a","label":"A","l10n":{"fr":{"choices":[1]}},)" + text + "}"), "must be a string"},
         // choices
         {with_main(R"({"id":"a","label":"A","choices":[]})"), "`choices` is empty"},
         {with_main(R"({"id":"a","label":"A","choices":[{"label":"x"}]})"), "needs a `set`"},
@@ -193,6 +223,7 @@ static void test_choice_styles() {
 void run_manifest_tests() {
     test_valid_manifest();
     test_dynamic();
+    test_pages_and_l10n();
     test_config_rules();
     test_rejections();
     test_choice_styles();

@@ -109,6 +109,23 @@ ChoiceStyle auto_style(const std::vector<Choice>& choices) {
     return ChoiceStyle::Dropdown;
 }
 
+Localized parse_localized(const json& value, const std::string& where) {
+    const json& o = object_at(value, where);
+    Localized l;
+    l.label = opt_string(o, "label", where).value_or("");
+    l.help = opt_string(o, "help", where).value_or("");
+    l.group = opt_string(o, "group", where).value_or("");
+    l.empty_label = opt_string(o, "empty_label", where).value_or("");
+    if (const json* choices = member(o, "choices")) {
+        if (!choices->is_array()) fail(where + ": `choices` must be a list");
+        for (const json& c : *choices) {
+            if (!c.is_string()) fail(where + ": every entry of `choices` must be a string");
+            l.choices.push_back(c.get<std::string>());
+        }
+    }
+    return l;
+}
+
 ConfigFile parse_config(const json& value, std::set<std::string>& seen) {
     const json& o = object_at(value, "a `config` entry");
     ConfigFile c;
@@ -169,6 +186,20 @@ Setting parse_setting(const json& value, const Manifest& manifest, const std::se
         if (choices || slider || bindings) fail(where + ": a `dynamic` setting can't also have `choices`, `slider` or `bindings` (only `text`, for the launcher)");
     } else if (controls != 1) {
         fail(where + ": needs exactly one of `choices`, `slider`, `bindings`, `text` or `dynamic`");
+    }
+
+    if (const auto page = opt_string(o, "page", where)) {
+        const std::vector<std::string>& ids = page_ids();
+        if (std::find(ids.begin(), ids.end(), *page) == ids.end()) {
+            std::string all;
+            for (const std::string& p : ids) all += std::string(all.empty() ? "" : ", ") + p;
+            fail(where + ": unknown page `" + *page + "` (one of " + all + ")");
+        }
+        s.page = *page;
+    }
+    if (const json* l10n = member(o, "l10n")) {
+        const json& lo = object_at(*l10n, where + ": `l10n`");
+        for (const auto& [lang, texts] : lo.items()) s.l10n[lang] = parse_localized(texts, where + ": `l10n." + lang + "`");
     }
 
     if (const auto tab = opt_string(o, "tab", where)) {
@@ -244,6 +275,7 @@ Setting parse_setting(const json& value, const Manifest& manifest, const std::se
             if (!parse_number_format(*format)) fail(where + ": unsupported number format `" + *format + "`");
             s.slider.format = *format;
         }
+        s.slider.percent = opt_bool(so, "percent", where);
         s.slider.key = opt_string(so, "key", where).value_or("");
         if (!in_args && s.slider.key.empty()) fail(where + ": a slider needs a `key`");
     }
@@ -299,6 +331,21 @@ Setting parse_setting(const json& value, const Manifest& manifest, const std::se
 }
 
 }  // namespace
+
+const std::vector<std::string>& page_ids() {
+    static const std::vector<std::string> ids = {"video", "speed", "capture", "audio",        "controls", "language",
+                                                 "memory-card", "quick-saves", "mods", "cheats", "game"};
+    return ids;
+}
+
+std::string page_of(const Setting& s) {
+    if (!s.page.empty()) return s.page;
+    if (s.tab == "Display" || s.tab == "Graphics") return "video";
+    if (s.tab == "Audio") return "audio";
+    if (s.tab == "Controls") return "controls";
+    if (s.tab == "Saves") return "memory-card";
+    return "game";
+}
 
 bool Manifest::parse(const std::string& text, Manifest& out, std::string& error) {
     try {

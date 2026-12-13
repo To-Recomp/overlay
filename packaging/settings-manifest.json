@@ -13,56 +13,6 @@
   ],
   "settings": [
     {
-      "id": "fullscreen",
-      "label": "Window mode",
-      "help": "Full screen or a window. The in-game menu (F1, Video) changes the same setting.",
-      "tab": "Display",
-      "group": "Window",
-      "control": "toggle",
-      "choices": [
-        {
-          "label": "Windowed",
-          "set": {
-            "video/fullscreen": "false"
-          }
-        },
-        {
-          "label": "Full screen",
-          "set": {
-            "video/fullscreen": "true"
-          }
-        }
-      ],
-      "defaults": {
-        "video/fullscreen": "false"
-      }
-    },
-    {
-      "id": "vsync",
-      "label": "V-Sync",
-      "help": "Waits for the screen's refresh: no tearing, a little more delay.",
-      "tab": "Display",
-      "group": "Window",
-      "control": "toggle",
-      "choices": [
-        {
-          "label": "Off",
-          "set": {
-            "video/vsync": "false"
-          }
-        },
-        {
-          "label": "On",
-          "set": {
-            "video/vsync": "true"
-          }
-        }
-      ],
-      "defaults": {
-        "video/vsync": "true"
-      }
-    },
-    {
       "id": "aspect",
       "label": "Picture shape",
       "help": "The game is 4:3. The wide choices stretch the picture.",
@@ -96,15 +46,99 @@
       ],
       "defaults": {
         "video/aspect": "\"fit\""
+      },
+      "l10n": {
+        "fr": {
+          "label": "Forme de l'image",
+          "help": "Le jeu est en 4:3. Les choix larges étirent l'image.",
+          "group": "Image",
+          "choices": [
+            "Original 4:3",
+            "Remplir la fenêtre",
+            "Étiré en 16:9",
+            "Étiré en 21:9"
+          ]
+        }
+      }
+    },
+    {
+      "id": "fullscreen",
+      "label": "Window mode",
+      "help": "Full screen or a window. The in-game menu (F1, Video) changes the same setting.",
+      "tab": "Display",
+      "group": "Window",
+      "control": "toggle",
+      "choices": [
+        {
+          "label": "Windowed",
+          "set": {
+            "video/fullscreen": "false"
+          }
+        },
+        {
+          "label": "Full screen",
+          "set": {
+            "video/fullscreen": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "video/fullscreen": "false"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Plein écran",
+          "help": "Plein écran ou fenêtre.",
+          "group": "Fenêtre",
+          "choices": [
+            "Fenêtré",
+            "Plein écran"
+          ]
+        }
+      }
+    },
+    {
+      "id": "vsync",
+      "label": "V-Sync",
+      "help": "Waits for the screen's refresh: no tearing, a little more delay.",
+      "tab": "Display",
+      "group": "Window",
+      "control": "toggle",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "video/vsync": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "video/vsync": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "video/vsync": "true"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Vsync",
+          "help": "Attend le rafraîchissement de l'écran : pas de déchirure, un peu plus de latence.",
+          "group": "Fenêtre",
+          "choices": [
+            "Désactivée",
+            "Activée"
+          ]
+        }
       }
     },
     {
       "id": "stats",
-      "label": "Frame-rate counter",
-      "help": "Draws the frames per second over the game.",
+      "label": "Statistics",
+      "help": "Draws the frame rate over the game; the detailed view adds the frame time and the worst frames.",
       "tab": "Display",
-      "group": "Picture",
-      "advanced": true,
+      "group": "Statistics and overlay size",
       "choices": [
         {
           "label": "Off",
@@ -117,33 +151,86 @@
           "set": {
             "video/stats": "\"fps\""
           }
+        },
+        {
+          "label": "Detailed",
+          "set": {
+            "video/stats": "\"detailed\""
+          }
         }
       ],
       "defaults": {
         "video/stats": "\"off\""
+      },
+      "l10n": {
+        "fr": {
+          "label": "Statistiques",
+          "help": "Affiche la cadence d'images sur le jeu ; la vue détaillée ajoute le temps d'image et les pires images.",
+          "group": "Statistiques et taille de l'overlay",
+          "choices": [
+            "Désactivées",
+            "Cadence",
+            "Détaillées"
+          ]
+        }
+      }
+    },
+    {
+      "id": "overlay_scale",
+      "label": "Overlay size",
+      "help": "Scales this menu and the statistics. 100% follows the height of the window.",
+      "tab": "Display",
+      "group": "Statistics and overlay size",
+      "slider": {
+        "key": "overlay/scale",
+        "min": 0.75,
+        "max": 1.5,
+        "step": 0.05,
+        "format": "%.2f",
+        "percent": true
+      },
+      "defaults": {
+        "overlay/scale": "1.0"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Taille de l'overlay",
+          "help": "Agrandit ou réduit ce menu et les statistiques. 100 % suit la hauteur de la fenêtre.",
+          "group": "Statistiques et taille de l'overlay"
+        }
       }
     },
     {
       "id": "volume",
-      "label": "Volume",
+      "label": "Master volume",
       "help": "How loud the game is.",
       "tab": "Audio",
+      "group": "Volume and output",
       "slider": {
         "key": "audio/volume",
         "min": 0,
         "max": 1,
         "step": 0.05,
-        "format": "%.2f"
+        "format": "%.2f",
+        "percent": true
       },
       "defaults": {
         "audio/volume": "1.0"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Volume général",
+          "help": "Le niveau sonore du jeu.",
+          "group": "Volume et sortie"
+        }
       }
     },
     {
       "id": "device",
       "label": "Output device",
-      "help": "Where the sound plays. Changes take effect at once.",
+      "help": "Where the sound plays. Refreshed every 2 seconds; changes take effect at once.",
       "tab": "Audio",
+      "group": "Volume and output",
       "text": {
         "key": "audio/device"
       },
@@ -154,14 +241,22 @@
       },
       "defaults": {
         "audio/device": "\"\""
+      },
+      "l10n": {
+        "fr": {
+          "label": "Périphérique de sortie",
+          "help": "Où le son est joué. Actualisé toutes les 2 secondes ; le changement est immédiat.",
+          "group": "Volume et sortie",
+          "empty_label": "Par défaut du système"
+        }
       }
     },
     {
       "id": "glyphs",
       "label": "Controller family",
-      "help": "Which controller's button pictures the in-game menu shows.",
+      "help": "Button names and pictures.",
       "tab": "Controls",
-      "group": "Controller",
+      "group": "Controllers",
       "in": "input",
       "choices": [
         {
@@ -191,6 +286,13 @@
       ],
       "defaults": {
         "glyphs": "\"GameCube\""
+      },
+      "l10n": {
+        "fr": {
+          "label": "Famille de manette",
+          "help": "Noms des boutons et dessin.",
+          "group": "Manettes"
+        }
       }
     },
     {
@@ -198,7 +300,7 @@
       "label": "Stick dead zone",
       "help": "How far a stick must move before the game sees it.",
       "tab": "Controls",
-      "group": "Controller",
+      "group": "Sticks and triggers",
       "advanced": true,
       "in": "input",
       "slider": {
@@ -206,10 +308,50 @@
         "min": 0,
         "max": 0.5,
         "step": 0.01,
-        "format": "%.2f"
+        "format": "%.2f",
+        "percent": true
       },
       "defaults": {
         "stick_deadzone": "0.125"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Zone morte des sticks",
+          "help": "Jusqu'où un stick doit bouger pour que le jeu le voie.",
+          "group": "Sticks et gâchettes"
+        }
+      }
+    },
+    {
+      "id": "overlay_language",
+      "label": "Overlay language",
+      "help": "Independent of the game's language. Applies at once.",
+      "tab": "Controls",
+      "page": "language",
+      "group": "Overlay language",
+      "choices": [
+        {
+          "label": "English",
+          "set": {
+            "overlay/language": "\"en\""
+          }
+        },
+        {
+          "label": "Français",
+          "set": {
+            "overlay/language": "\"fr\""
+          }
+        }
+      ],
+      "defaults": {
+        "overlay/language": "\"en\""
+      },
+      "l10n": {
+        "fr": {
+          "label": "Langue de l'overlay",
+          "help": "Indépendante de la langue du jeu. S'applique tout de suite.",
+          "group": "Langue de l'overlay"
+        }
       }
     }
   ]

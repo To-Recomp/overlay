@@ -27,6 +27,7 @@ struct Slider {
     std::string key;
     double min = 0, max = 1, step = 0.01;
     std::string format = "%g";  // %g, %d or %.Nf
+    bool percent = false;       // extension `percent`: the value is shown times 100 with a "%" (0.5 reads "50%")
 };
 
 struct BindingAction {
@@ -50,9 +51,19 @@ struct Dynamic {
     std::string empty_label = "Default";
 };
 
+// A setting's texts in another language (extension `l10n`: { "fr": { "label": ..., "help": ..., "group": ...,
+// "choices": [...], "empty_label": ... } }, ignored by the launcher). Every member is optional; what is missing is shown
+// in the manifest's own language.
+struct Localized {
+    std::string label, help, group, empty_label;
+    std::vector<std::string> choices;  // one label per choice, in order; shorter lists leave the rest untranslated
+};
+
 struct Setting {
     std::string id, label, help, group;
     std::string tab = "Game";  // Display, Graphics, Audio, Controls, Saves or Game
+    std::string page;          // the overlay's page (extension `page`, see page_ids()); empty: the one of `tab`
+    std::map<std::string, Localized> l10n;  // by language code ("fr")
     bool advanced = false;
     std::string config = "main";  // the config id the keys belong to; "args" = command line: the overlay does not edit it
     ControlKind kind = ControlKind::Choices;
@@ -65,6 +76,13 @@ struct Setting {
     std::map<std::string, std::string> defaults;  // "table/key" -> TOML text, when the file lacks the key
     std::map<std::string, std::string> when;      // greyed out unless every key has this value
 };
+
+// The overlay's pages, in the order of its navigation: Display (video, speed, capture, audio), Controls (controls,
+// language), Data (memory-card, quick-saves), Extras (mods, cheats, game). The Help page is the overlay's own.
+const std::vector<std::string>& page_ids();
+// The page a setting is shown on: its `page`, else the one its launcher tab maps to (Display and Graphics: video, Audio:
+// audio, Controls: controls, Saves: memory-card, Game: game).
+std::string page_of(const Setting& setting);
 
 struct ConfigFile {
     std::string id;

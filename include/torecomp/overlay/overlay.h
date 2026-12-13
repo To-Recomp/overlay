@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 //
-// The in-game settings overlay: Dear ImGui over the program's window, in the style of the option screen of Tales of
-// Vesperia, the same for every game of the series on every platform. Its pages and rows come from the game's manifest
-// (include/torecomp/overlay/model.h); it adds a Help page and a Quit page of its own. Opened and closed with F1 or the
-// pad's Guide button (Host::take_toggle_request); navigated like a console menu: Up / Down between rows, Left / Right
-// change the value, A / Enter act, B / Esc close, LB / RB or Page Up / Down switch pages.
+// The in-game settings overlay: Dear ImGui over the program's window, the same for every game of the series on every
+// platform (the Penpot design "overlay": a navigation on the left, one page of cards on the right). Its pages and rows
+// come from the game's manifest (include/torecomp/overlay/model.h) and from what the runtime fills through the Host;
+// it adds the Help page, Restart and Quit of its own. Opened and closed with F1 or the pad's Guide button
+// (Host::take_toggle_request); navigated like a console menu: Up / Down between rows, Left / Right change the value,
+// A / Enter act, B / Esc close, LB / RB or Page Up / Down switch pages.
 //
 // Called from the thread that owns the window's OpenGL context (the one that presents frames).
 #pragma once
@@ -26,9 +27,21 @@ struct Options {
     Host* host = nullptr;       // not owned; may be null (no devices, no live apply)
 };
 
-// The overlay's six RGBA colours; the default is the Vesperia brown and amber. A game may recolour it.
+// The overlay's colours (RGBA, 0 to 1): the design tokens of the same names (docs/UI.md). A game may recolour it; the
+// shapes, sizes and fonts are fixed.
 struct Palette {
-    float panel_top[4], panel_bottom[4], frame[4], highlight[4], text[4], text_dim[4];
+    float bg[4];               // the page behind the content (color.bg)
+    float surface[4];          // the sidebar, the cards (color.surface)
+    float surface_raised[4];   // buttons, dropdowns, switches that are off (color.surface-raised)
+    float border[4];           // fine lines (color.border)
+    float text[4];             // color.text
+    float text_muted[4];       // secondary text (color.text-muted)
+    float accent[4];           // focus, selection, switches that are on, sliders (color.accent)
+    float accent_selected[4];  // the background of the current page (color.accent-selected)
+    float danger[4];           // Quit, errors (color.danger)
+    float danger_bg[4];        // the background of an error (color.danger-bg)
+    float warning[4];          // color.warning
+    float on_accent[4];        // text on an accent background (color.on-accent)
 };
 Palette default_palette();
 
@@ -41,8 +54,8 @@ public:
 
     // True when the overlay consumed the event (it is open, or the event is its F1 toggle).
     bool process_event(const SDL_Event& event);
-    // Draws the overlay when open and the frame-rate counter when the manifest's `video/stats` is "fps", after the
-    // picture and before the buffers are swapped. `game_fps` is the measured rate of presented game frames.
+    // Draws the overlay when open and the statistics when the manifest's `video/stats` is "fps" or "detailed", after
+    // the picture and before the buffers are swapped. `game_fps` is the measured rate of presented game frames.
     void draw(int window_w, int window_h, double game_fps);
 
     bool visible() const;
