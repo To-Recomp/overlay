@@ -2,19 +2,37 @@
 #include "theme.h"
 
 #include <algorithm>
-#include <cctype>
+#include <cfloat>
 #include <cmath>
+#include <cstring>
+#include <string>
 #include <vector>
 
-// Generated at configure time from assets/Cabin.ttf (CMakeLists.txt): `kFontData`, `kFontSize`.
+// Generated at configure time from assets/SourceSans3-*.ttf (CMakeLists.txt): kFontRegular(Size), kFontSemibold(Size).
 #include "font_data.inc"
 
 namespace torecomp::overlay {
 
-// The Vesperia brown and amber (declared in overlay.h).
+namespace {
+constexpr float rgb(int v) { return static_cast<float>(v) / 255.0f; }
+}  // namespace
+
+// The design's core tokens (Fondations page).
 Palette default_palette() {
-    return {{0.34f, 0.22f, 0.10f, 0.50f}, {0.24f, 0.15f, 0.07f, 0.55f}, {1.0f, 0.88f, 0.60f, 1.0f},
-            {1.0f, 0.88f, 0.48f, 1.0f},   {1.0f, 0.97f, 0.88f, 1.0f},   {0.78f, 0.68f, 0.55f, 1.0f}};
+    return {
+        {rgb(0x14), rgb(0x17), rgb(0x1F), 1.0f},  // bg
+        {rgb(0x1E), rgb(0x23), rgb(0x2E), 1.0f},  // surface
+        {rgb(0x27), rgb(0x2E), rgb(0x3D), 1.0f},  // surface-raised
+        {rgb(0x2E), rgb(0x35), rgb(0x45), 1.0f},  // border
+        {rgb(0xE8), rgb(0xEC), rgb(0xF4), 1.0f},  // text
+        {rgb(0x8A), rgb(0x93), rgb(0xA6), 1.0f},  // text-muted
+        {rgb(0x4F), rgb(0x8C), rgb(0xFF), 1.0f},  // accent
+        {rgb(0x24), rgb(0x3A), rgb(0x66), 1.0f},  // accent-selected
+        {rgb(0xE5), rgb(0x48), rgb(0x4D), 1.0f},  // danger
+        {rgb(0x3F), rgb(0x1D), rgb(0x21), 1.0f},  // danger-bg
+        {rgb(0xF5), rgb(0xA5), rgb(0x24), 1.0f},  // warning
+        {1.0f, 1.0f, 1.0f, 1.0f},                 // on-accent
+    };
 }
 
 }  // namespace torecomp::overlay
@@ -23,216 +41,330 @@ namespace torecomp::overlay::theme {
 namespace {
 
 Palette g_palette = default_palette();
-ImVec2 g_display(1280.0f, 720.0f);
+ImFont* g_regular = nullptr;
+ImFont* g_semibold = nullptr;
 
-ImVec4 vec(const float (&c)[4]) { return ImVec4(c[0], c[1], c[2], c[3]); }
-ImU32 col(ImVec4 c) { return ImGui::ColorConvertFloat4ToU32(c); }
-ImU32 C(float r, float g, float b, float a = 1.0f) { return col(ImVec4(r, g, b, a)); }
-ImVec4 rgba(float r, float g, float b, float a = 1.0f) { return ImVec4(r, g, b, a); }
+constexpr float kPi = 3.14159265f;
 
-// Dark text shadow, offset down and right: what the series puts under every line of menu text.
-void shadowed_text(ImDrawList* dl, ImFont* font, float size, ImVec2 at, ImU32 color, const char* text, float unit, ImU32 shadow,
-                   float wrap = 0.0f) {
-    dl->AddText(font, size, ImVec2(at.x + 1.5f * unit, at.y + 1.5f * unit), shadow, text, nullptr, wrap);
-    dl->AddText(font, size, at, color, text, nullptr, wrap);
-}
-
-float hash01(int i) {
-    const float x = std::sin(float(i) * 12.9898f + 78.233f) * 43758.5453f;
-    return x - std::floor(x);
-}
-
-// The feather that points at the selected row: a leaf-shaped blade and its quill.
-void draw_feather(ImDrawList* dl, ImVec2 c, float r, ImU32 fill, ImU32 edge) {
-    const ImVec2 base(c.x - r * 1.1f, c.y + r * 0.9f), tip(c.x + r * 1.3f, c.y - r * 0.9f);
-    dl->PathLineTo(base);
-    dl->PathBezierCubicCurveTo(ImVec2(c.x - r * 0.9f, c.y - r * 0.7f), ImVec2(c.x + r * 0.2f, c.y - r * 1.2f), tip);
-    dl->PathBezierCubicCurveTo(ImVec2(c.x + r * 1.2f, c.y + r * 0.1f), ImVec2(c.x - r * 0.1f, c.y + r * 1.1f), base);
-    dl->PathFillConvex(fill);
-    dl->AddLine(ImVec2(base.x - r * 0.5f, base.y + r * 0.4f), ImVec2(c.x + r * 0.9f, c.y - r * 0.6f), edge, 1.2f);
-}
+ImU32 pack(ImVec4 v) { return ImGui::ColorConvertFloat4ToU32(v); }
 
 }  // namespace
 
 const Palette& palette() { return g_palette; }
 void set_palette(const Palette& p) { g_palette = p; }
 
-ImVec4 highlight() { return vec(g_palette.highlight); }
-ImVec4 error() { return ImVec4(1.0f, 0.45f, 0.40f, 1.0f); }
-ImVec4 with_alpha(ImVec4 c, float a) {
-    c.w = a;
-    return c;
+ImVec4 vec4(const float (&c)[4], float alpha) { return ImVec4(c[0], c[1], c[2], c[3] * alpha); }
+ImU32 u32(const float (&c)[4], float alpha) { return pack(vec4(c, alpha)); }
+
+ImU32 mix(ImU32 a, ImU32 b, float t) {
+    const ImVec4 x = ImGui::ColorConvertU32ToFloat4(a), y = ImGui::ColorConvertU32ToFloat4(b);
+    return pack(ImVec4(x.x + (y.x - x.x) * t, x.y + (y.y - x.y) * t, x.z + (y.z - x.z) * t, x.w + (y.w - x.w) * t));
 }
 
-void load_font(ImGuiIO& io) {
+void load_fonts(ImGuiIO& io) {
     ImFontConfig cfg;
     cfg.FontDataOwnedByAtlas = false;  // the bytes live in the program
-    if (!io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kFontData), int(kFontSize), 0.0f, &cfg)) io.Fonts->AddFontDefault();
+    g_regular = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kFontRegular), int(kFontRegularSize), 0.0f, &cfg);
+    g_semibold = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kFontSemibold), int(kFontSemiboldSize), 0.0f, &cfg);
+    if (!g_regular) g_regular = io.Fonts->AddFontDefault();
+    if (!g_semibold) g_semibold = g_regular;
 }
 
-void begin_frame(ImVec2 display) { g_display = display; }
+ImFont* regular() { return g_regular; }
+ImFont* semibold() { return g_semibold; }
 
-Layout layout(ImVec2 display, float fs) {
-    // The rows float on the screen, under a title that belongs to the screen, not to the window.
-    const ImVec2 size(std::min(display.x * 0.76f, fs * 50.0f), std::min(display.y * 0.64f, fs * 30.0f));
-    return {ImVec2((display.x - size.x) * 0.5f, display.y * 0.22f), size};
+// ---------------------------------------------------------------------------------------------------------------
+// Text
+// ---------------------------------------------------------------------------------------------------------------
+float text_width(ImFont* font, float size, const char* s) { return font->CalcTextSizeA(size, FLT_MAX, 0.0f, s).x; }
+
+void text(ImDrawList* dl, ImFont* font, float size, ImVec2 at, ImU32 color, const char* s) { dl->AddText(font, size, at, color, s); }
+
+float wrapped_height(ImFont* font, float size, const char* s, float wrap) { return font->CalcTextSizeA(size, FLT_MAX, wrap, s).y; }
+
+float text_wrapped(ImDrawList* dl, ImFont* font, float size, ImVec2 at, ImU32 color, const char* s, float wrap) {
+    dl->AddText(font, size, at, color, s, nullptr, wrap);
+    return wrapped_height(font, size, s, wrap);
 }
 
-void apply(ImGuiStyle& st, float base_font_size) {
-    ImGui::StyleColorsDark(&st);
-    st.WindowRounding = st.ChildRounding = st.FrameRounding = st.PopupRounding = st.GrabRounding = st.TabRounding = 0.0f;
-    st.ScrollbarRounding = 0.0f;
-    st.WindowBorderSize = 0.0f;  // there is no window to frame
-    st.PopupBorderSize = 1.0f;
-    st.FrameBorderSize = 0.0f;
-    st.ChildBorderSize = 0.0f;
-    st.WindowPadding = ImVec2(8.0f, 10.0f);
-    st.FramePadding = ImVec2(12.0f, 6.0f);
-    st.ItemSpacing = ImVec2(12.0f, 10.0f);
-    st.ItemInnerSpacing = ImVec2(8.0f, 6.0f);
-    st.ScrollbarSize = 12.0f;
-    st.GrabMinSize = 18.0f;
-    st.TabBarOverlineSize = 2.0f;
-    st.TabBarBorderSize = 1.0f;
-    st.FontSizeBase = base_font_size;
-
-    const Palette& p = g_palette;
-    const ImVec4 top = vec(p.panel_top), bottom = vec(p.panel_bottom), frame = vec(p.frame), hi = vec(p.highlight);
-    const ImVec4 text = vec(p.text), dim = vec(p.text_dim);
-    const ImVec4 amber = rgba(0.85f, 0.58f, 0.22f, 1.0f);
-    const ImVec4 edge = with_alpha(frame, 0.40f);
-
-    ImVec4* c = st.Colors;
-    c[ImGuiCol_Text] = text;
-    c[ImGuiCol_TextDisabled] = dim;
-    c[ImGuiCol_WindowBg] = rgba(0.10f, 0.06f, 0.04f, 0.88f);  // the small windows (frame-rate counter)
-    c[ImGuiCol_ChildBg] = rgba(0.0f, 0.0f, 0.0f, 0.0f);
-    c[ImGuiCol_PopupBg] = rgba(0.16f, 0.10f, 0.06f, 0.98f);
-    c[ImGuiCol_Border] = edge;
-    c[ImGuiCol_BorderShadow] = rgba(0, 0, 0, 0);
-    c[ImGuiCol_TitleBg] = bottom;
-    c[ImGuiCol_TitleBgActive] = top;
-    c[ImGuiCol_FrameBg] = rgba(0.08f, 0.05f, 0.02f, 0.45f);
-    c[ImGuiCol_FrameBgHovered] = rgba(1.0f, 0.78f, 0.35f, 0.22f);
-    c[ImGuiCol_FrameBgActive] = with_alpha(hi, 0.40f);
-    c[ImGuiCol_CheckMark] = hi;
-    c[ImGuiCol_SliderGrab] = hi;
-    c[ImGuiCol_SliderGrabActive] = rgba(1, 1, 1, 1);
-    c[ImGuiCol_Button] = rgba(0.0f, 0.0f, 0.0f, 0.0f);
-    c[ImGuiCol_ButtonHovered] = rgba(1.0f, 0.78f, 0.35f, 0.35f);
-    c[ImGuiCol_ButtonActive] = with_alpha(hi, 0.50f);
-    c[ImGuiCol_Header] = with_alpha(amber, 0.35f);
-    c[ImGuiCol_HeaderHovered] = with_alpha(amber, 0.55f);
-    c[ImGuiCol_HeaderActive] = with_alpha(hi, 0.50f);
-    c[ImGuiCol_Separator] = with_alpha(frame, 0.30f);
-    c[ImGuiCol_Tab] = rgba(0.0f, 0.0f, 0.0f, 0.0f);
-    c[ImGuiCol_TabHovered] = with_alpha(amber, 0.35f);
-    c[ImGuiCol_TabSelected] = with_alpha(amber, 0.55f);
-    c[ImGuiCol_TabSelectedOverline] = with_alpha(frame, 0.90f);
-    c[ImGuiCol_TabDimmed] = rgba(0.0f, 0.0f, 0.0f, 0.0f);
-    c[ImGuiCol_TabDimmedSelected] = with_alpha(amber, 0.35f);
-    c[ImGuiCol_TabDimmedSelectedOverline] = with_alpha(frame, 0.60f);
-    c[ImGuiCol_ScrollbarBg] = rgba(0, 0, 0, 0.25f);
-    c[ImGuiCol_ScrollbarGrab] = with_alpha(frame, 0.55f);
-    c[ImGuiCol_ScrollbarGrabHovered] = with_alpha(frame, 0.80f);
-    c[ImGuiCol_ScrollbarGrabActive] = hi;
-    c[ImGuiCol_TableHeaderBg] = rgba(0.20f, 0.12f, 0.06f, 0.75f);
-    c[ImGuiCol_TableBorderStrong] = edge;
-    c[ImGuiCol_TableBorderLight] = with_alpha(frame, 0.15f);
-    c[ImGuiCol_TableRowBg] = rgba(0, 0, 0, 0);
-    c[ImGuiCol_TableRowBgAlt] = rgba(1.0f, 1.0f, 1.0f, 0.04f);
-    c[ImGuiCol_NavCursor] = hi;
-}
-
-void draw_backdrop(ImDrawList* dl, ImVec2 display) {
-    // Brown dusk with drifting golden specks.
-    const ImU32 top = C(0.19f, 0.11f, 0.07f, 0.94f), bottom = C(0.09f, 0.05f, 0.04f, 0.96f);
-    dl->AddRectFilledMultiColor(ImVec2(0, 0), display, top, top, bottom, bottom);
-    const float t = float(ImGui::GetTime());
-    for (int i = 0; i < 46; ++i) {
-        const float x = hash01(i) * display.x;
-        const float y = std::fmod(hash01(i + 100) * display.y + t * (4.0f + 9.0f * hash01(i + 200)), display.y);
-        const float r = (1.5f + 4.0f * hash01(i + 300)) * display.y / 720.0f;
-        const float a = 0.10f + 0.10f * std::sin(t * 1.3f + float(i));
-        dl->AddCircleFilled(ImVec2(x, y), r * 2.6f, C(1.0f, 0.78f, 0.35f, a * 0.35f));
-        dl->AddCircleFilled(ImVec2(x, y), r, C(1.0f, 0.88f, 0.55f, a * 1.6f));
+void overline(ImDrawList* dl, ImFont* font, float size, ImVec2 at, ImU32 color, const char* s, float spacing) {
+    const std::string src = s;
+    float x = at.x;
+    for (size_t i = 0; i < src.size();) {
+        const unsigned char lead = static_cast<unsigned char>(src[i]);
+        const size_t len = lead < 0x80 ? 1 : lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : 2;  // keep a UTF-8 sequence whole
+        std::string one = src.substr(i, len);
+        if (len == 1 && lead >= 'a' && lead <= 'z') one[0] = static_cast<char>(lead - 'a' + 'A');
+        // Latin-1 lower-case letters (U+00E0..U+00FE, not the division sign) are the upper-case ones 0x20 lower.
+        if (len == 2 && lead == 0xC3 && static_cast<unsigned char>(one[1]) >= 0xA0 && static_cast<unsigned char>(one[1]) <= 0xBE &&
+            static_cast<unsigned char>(one[1]) != 0xB7)
+            one[1] = static_cast<char>(static_cast<unsigned char>(one[1]) - 0x20);
+        dl->AddText(font, size, ImVec2(x, at.y), color, one.c_str());
+        x += text_width(font, size, one.c_str()) + spacing + (lead == ' ' ? spacing : 0.0f);
+        i += len;
     }
 }
 
-void draw_panel_frame(ImDrawList* dl, ImVec2 min, ImVec2 max, float unit) {
-    // No window: four white dots mark the corners of the block of rows.
-    for (const ImVec2 c : {ImVec2(min.x, min.y), ImVec2(max.x, min.y), ImVec2(min.x, max.y), ImVec2(max.x, max.y)})
-        dl->AddCircleFilled(c, 2.6f * unit, C(1.0f, 0.96f, 0.85f, 0.9f));
+std::string fit(ImFont* font, float size, const char* s, float width) {
+    std::string out = s;
+    if (text_width(font, size, s) <= width) return out;
+    while (!out.empty()) {
+        out.pop_back();
+        while (!out.empty() && (static_cast<unsigned char>(out.back()) & 0xC0) == 0x80) out.pop_back();  // not in the middle of a letter
+        if (text_width(font, size, (out + "...").c_str()) <= width) return out + "...";
+    }
+    return "...";
 }
 
-float draw_title(ImDrawList* dl, ImVec2 /*min*/, ImVec2 /*max*/, const char* title, float /*unit*/) {
-    const Palette& p = g_palette;
-    ImFont* font = ImGui::GetFont();
-    const float size = ImGui::GetFontSize() * 1.9f;
-    const ImVec2 d = g_display;
-    const float u = d.y / 720.0f;
-    // A spiral, spaced capitals, and a line that glows and fades out to the right.
-    ImVec2 at(d.x * 0.10f, d.y * 0.065f);
-    const ImVec2 sc(d.x * 0.065f, at.y + size * 0.55f);
-    std::vector<ImVec2> spiral;
-    for (int i = 0; i <= 48; ++i) {  // one and a half turns
-        const float k = float(i) / 48.0f, a = k * 9.4f, r = (3.0f + 17.0f * (1.0f - k)) * u;
-        spiral.push_back(ImVec2(sc.x + std::cos(a + 2.0f) * r, sc.y + std::sin(a + 2.0f) * r));
+// ---------------------------------------------------------------------------------------------------------------
+// Icons: line drawings on a 24 x 24 grid, 1.7 units thick.
+// ---------------------------------------------------------------------------------------------------------------
+namespace {
+
+struct Pen {
+    ImDrawList* dl;
+    ImVec2 c;
+    float k;  // pixels per grid unit
+    ImU32 color;
+    ImVec2 p(float x, float y) const { return ImVec2(c.x + (x - 12.0f) * k, c.y + (y - 12.0f) * k); }
+    float w() const { return std::max(1.0f, 1.7f * k); }
+    void line(float x0, float y0, float x1, float y1) const { dl->AddLine(p(x0, y0), p(x1, y1), color, w()); }
+    void rect(float x0, float y0, float x1, float y1, float r = 0.0f) const { dl->AddRect(p(x0, y0), p(x1, y1), color, r * k, 0, w()); }
+    void circle(float x, float y, float r) const { dl->AddCircle(p(x, y), r * k, color, 0, w()); }
+    void dot(float x, float y, float r) const { dl->AddCircleFilled(p(x, y), r * k, color); }
+    void poly(std::initializer_list<ImVec2> pts, bool closed) const {
+        std::vector<ImVec2> v;
+        for (const ImVec2& q : pts) v.push_back(p(q.x, q.y));
+        dl->AddPolyline(v.data(), static_cast<int>(v.size()), color, closed ? ImDrawFlags_Closed : ImDrawFlags_None, w());
     }
-    dl->AddPolyline(spiral.data(), int(spiral.size()), C(1.0f, 0.85f, 0.45f, 0.95f), 0, 2.4f * u);
-    float height = 0.0f;
-    for (const char* c = title; *c; ++c) {
-        const char one[2] = {char(std::toupper(static_cast<unsigned char>(*c))), 0};
-        const ImVec2 cs = font->CalcTextSizeA(size, 1e9f, 0.0f, one);
-        shadowed_text(dl, font, size, at, col(vec(p.text)), one, u, C(0.12f, 0.06f, 0.02f, 0.8f));
-        at.x += cs.x + 5.0f * u;
-        height = std::max(height, cs.y);
+    // An arc of the circle (x, y, r) from angle a0 to a1 (degrees, 0 = right, clockwise on screen).
+    void arc(float x, float y, float r, float a0, float a1) const {
+        dl->PathArcTo(p(x, y), r * k, a0 * kPi / 180.0f, a1 * kPi / 180.0f, 24);
+        dl->PathStroke(color, ImDrawFlags_None, w());
     }
-    const float ly = d.y * 0.065f + height + 8.0f * u;
-    const float x1 = d.x * 0.70f;
-    const ImU32 bright = C(1.0f, 0.82f, 0.45f, 0.95f), none = C(1.0f, 0.82f, 0.45f, 0.0f);
-    dl->AddRectFilledMultiColor(ImVec2(0, ly - 5.0f * u), ImVec2(x1, ly + 6.0f * u), C(1.0f, 0.7f, 0.3f, 0.10f), none, none, C(1.0f, 0.7f, 0.3f, 0.10f));
-    dl->AddRectFilledMultiColor(ImVec2(0, ly - 1.6f * u), ImVec2(x1, ly + 2.0f * u), bright, none, none, bright);
-    return ly + 12.0f * u;
+};
+
+}  // namespace
+
+void icon(ImDrawList* dl, Icon which, ImVec2 center, float size, ImU32 color) {
+    const Pen g{dl, center, size / 24.0f, color};
+    switch (which) {
+        case Icon::Monitor:
+            g.rect(3, 4, 21, 16, 2);
+            g.line(12, 16, 12, 20);
+            g.line(8, 20, 16, 20);
+            break;
+        case Icon::FastForward:
+            g.poly({{4, 6}, {12, 12}, {4, 18}}, true);
+            g.poly({{12, 6}, {20, 12}, {12, 18}}, true);
+            break;
+        case Icon::Camera:
+            g.rect(3, 7, 21, 19, 2);
+            g.poly({{8, 7}, {9.5f, 4.5f}, {14.5f, 4.5f}, {16, 7}}, false);
+            g.circle(12, 13, 3.4f);
+            break;
+        case Icon::Speaker:
+            g.poly({{4, 9.5f}, {8, 9.5f}, {13, 5.5f}, {13, 18.5f}, {8, 14.5f}, {4, 14.5f}}, true);
+            g.arc(13, 12, 4.5f, -45, 45);
+            g.arc(13, 12, 8.0f, -45, 45);
+            break;
+        case Icon::Gamepad:
+            g.poly({{7, 7.5f}, {17, 7.5f}, {21.2f, 9.5f}, {22, 15}, {20, 17.5f}, {17.5f, 16}, {15.5f, 14}, {8.5f, 14}, {6.5f, 16},
+                    {4, 17.5f}, {2, 15}, {2.8f, 9.5f}},
+                   true);
+            g.line(7.5f, 9.5f, 7.5f, 12.5f);
+            g.line(6, 11, 9, 11);
+            g.dot(15.5f, 10.2f, 0.9f);
+            g.dot(17.8f, 11.8f, 0.9f);
+            break;
+        case Icon::Globe: {
+            g.circle(12, 12, 9);
+            g.line(3, 12, 21, 12);
+            std::vector<ImVec2> pts;
+            for (int i = 0; i < 32; ++i) {
+                const float a = 2.0f * kPi * float(i) / 32.0f;
+                pts.push_back(g.p(12 + 4.2f * std::cos(a), 12 + 9.0f * std::sin(a)));
+            }
+            dl->AddPolyline(pts.data(), static_cast<int>(pts.size()), color, ImDrawFlags_Closed, g.w());
+            break;
+        }
+        case Icon::Card:
+            g.poly({{6, 3}, {15, 3}, {19, 7}, {19, 21}, {6, 21}}, true);
+            g.line(9, 3, 9, 7);
+            g.line(12, 3, 12, 7);
+            g.line(15, 3, 15, 7);
+            break;
+        case Icon::Save:
+            g.poly({{4, 4}, {17, 4}, {20, 7}, {20, 20}, {4, 20}}, true);
+            g.rect(8, 4, 15, 9);
+            g.rect(7, 13, 17, 20);
+            break;
+        case Icon::Cube:
+            g.poly({{12, 3}, {20, 7.5f}, {20, 16.5f}, {12, 21}, {4, 16.5f}, {4, 7.5f}}, true);
+            g.poly({{4, 7.5f}, {12, 12}, {20, 7.5f}}, false);
+            g.line(12, 12, 12, 21);
+            break;
+        case Icon::Wand:
+            g.line(4, 20, 14, 10);
+            g.line(5, 19, 6.4f, 20.4f);
+            g.line(12, 3.5f, 12, 7);
+            g.line(10.2f, 5.2f, 13.8f, 5.2f);
+            g.line(19, 12, 19, 16);
+            g.line(17, 14, 21, 14);
+            g.line(17.5f, 4, 17.5f, 6.5f);
+            g.line(16.25f, 5.25f, 18.75f, 5.25f);
+            break;
+        case Icon::Help:
+            g.circle(12, 12, 9);
+            g.arc(12, 10, 3.0f, 180, 400);
+            g.line(12, 13, 12, 14.6f);
+            g.dot(12, 17.2f, 0.9f);
+            break;
+        case Icon::Restart:
+            g.arc(12, 12, 8.0f, 150, 405);
+            g.poly({{3.5f, 4.5f}, {4.8f, 9.3f}, {9.6f, 8.2f}}, false);
+            break;
+        case Icon::Exit:
+            g.poly({{10, 4}, {4, 4}, {4, 20}, {10, 20}}, false);
+            g.line(9, 12, 20, 12);
+            g.poly({{16, 8}, {20, 12}, {16, 16}}, false);
+            break;
+    }
 }
 
-void draw_footer(ImDrawList* dl, ImVec2 /*min*/, ImVec2 /*max*/, const char* hints, float /*unit*/) {
-    const Palette& p = g_palette;
-    ImFont* font = ImGui::GetFont();
-    // A bar across the whole screen, purple at the left and green at the right.
-    const ImVec2 d = g_display;
-    const float h = d.y * 0.085f, y = d.y - h;
-    dl->AddRectFilledMultiColor(ImVec2(0, y), d, C(0.28f, 0.15f, 0.24f, 0.92f), C(0.13f, 0.20f, 0.12f, 0.92f), C(0.13f, 0.20f, 0.12f, 0.92f),
-                                C(0.28f, 0.15f, 0.24f, 0.92f));
-    dl->AddLine(ImVec2(0, y), ImVec2(d.x, y), C(1.0f, 0.9f, 0.7f, 0.30f), 1.0f);
-    float size = ImGui::GetFontSize() * 1.15f;
-    const ImU32 color = col(vec(p.text)), shadow = IM_COL32(0, 0, 20, 190);
-    const float unit = d.y / 720.0f, room = d.x * 0.94f;
-    ImVec2 ts = font->CalcTextSizeA(size, 1e9f, 0.0f, hints);
-    if (ts.x <= room) {  // the hints: one centred line
-        shadowed_text(dl, font, size, ImVec2((d.x - ts.x) * 0.5f, y + (h - ts.y) * 0.5f), color, hints, unit, shadow);
-        return;
+// ---------------------------------------------------------------------------------------------------------------
+// Components
+// ---------------------------------------------------------------------------------------------------------------
+void shadow(ImDrawList* dl, ImVec2 min, ImVec2 max, float radius, float u) {
+    // A soft shadow, lower than the box: rings of growing size and falling opacity.
+    for (int i = 14; i >= 1; --i) {
+        const float grow = float(i) * 2.2f * u, a = 0.020f * float(15 - i) / 14.0f;
+        dl->AddRectFilled(ImVec2(min.x - grow, min.y - grow + 14.0f * u), ImVec2(max.x + grow, max.y + grow + 14.0f * u), IM_COL32(0, 0, 0, int(a * 255.0f * 1.6f)),
+                          radius + grow);
     }
-    // A longer text (the help of a setting) is set a little smaller and wrapped inside the bar.
-    size = ImGui::GetFontSize();
-    ts = font->CalcTextSizeA(size, 1e9f, room, hints);
-    shadowed_text(dl, font, size, ImVec2(d.x * 0.03f, y + std::max(0.0f, (h - ts.y) * 0.5f)), color, hints, unit, shadow, room);
 }
 
-void draw_row(ImDrawList* dl, ImDrawList* fg, float x0, float top, float x1, float bottom, bool hot, float unit) {
-    // Every row is a bar of translucent amber between two fine light lines, with a dot at each end.
-    const ImVec4 amber = hot ? rgba(0.88f, 0.60f, 0.22f, 0.50f) : rgba(0.62f, 0.42f, 0.16f, 0.24f);
-    dl->AddRectFilled(ImVec2(x0, top), ImVec2(x1, bottom), col(amber));
-    const ImU32 line = C(1.0f, 0.93f, 0.72f, hot ? 0.95f : 0.65f);
-    dl->AddLine(ImVec2(x0, top), ImVec2(x1, top), line, 1.2f * unit);
-    dl->AddLine(ImVec2(x0, bottom), ImVec2(x1, bottom), line, 1.2f * unit);
-    for (const ImVec2 c : {ImVec2(x0, top), ImVec2(x1, top), ImVec2(x0, bottom), ImVec2(x1, bottom)})
-        dl->AddCircleFilled(c, 2.2f * unit, C(1.0f, 0.97f, 0.88f));
-    if (hot) {
-        const float cy = (top + bottom) * 0.5f;
-        fg->AddCircleFilled(ImVec2(x0 - 20.0f * unit, cy), 17.0f * unit, C(1.0f, 0.8f, 0.3f, 0.13f));
-        draw_feather(fg, ImVec2(x0 - 20.0f * unit, cy), 12.0f * unit, C(1.0f, 0.88f, 0.40f), C(0.4f, 0.22f, 0.02f, 0.9f));
+void panel(ImDrawList* dl, ImVec2 min, ImVec2 max, float u) {
+    const float r = tok::radius_lg * u, side = tok::sidebar_w * u;
+    shadow(dl, min, max, r, u);
+    dl->AddRectFilled(min, max, u32(g_palette.bg), r);
+    dl->AddRectFilled(min, ImVec2(min.x + side, max.y), u32(g_palette.surface), r, ImDrawFlags_RoundCornersLeft);
+    dl->AddRect(min, max, u32(g_palette.border), r, 0, std::max(1.0f, u));
+}
+
+void card(ImDrawList* dl, ImVec2 min, ImVec2 max, float u) {
+    dl->AddRectFilled(min, max, u32(g_palette.surface, 0.5f), tok::radius_md * u);
+    dl->AddRect(min, max, u32(g_palette.border), tok::radius_md * u, 0, std::max(1.0f, u));
+}
+
+void divider(ImDrawList* dl, float x0, float x1, float y, float u) { dl->AddLine(ImVec2(x0, y), ImVec2(x1, y), u32(g_palette.border), std::max(1.0f, u)); }
+
+void focus_ring(ImDrawList* dl, ImVec2 min, ImVec2 max, float radius, float u) {
+    dl->AddRect(ImVec2(min.x - u, min.y - u), ImVec2(max.x + u, max.y + u), u32(g_palette.accent), radius + u, 0, std::max(2.0f, 2.0f * u));
+}
+
+float button_width(const char* label, float u) { return text_width(semibold(), tok::font_control * u, label) + 2.0f * tok::space_xl * u; }
+
+void button(ImDrawList* dl, ImVec2 min, ImVec2 max, const char* label, ButtonStyle style, bool hot, bool focus, bool enabled, float u) {
+    const float alpha = enabled ? 1.0f : 0.4f;
+    ImU32 bg = u32(g_palette.surface_raised), fg = u32(g_palette.text);
+    if (style == ButtonStyle::Primary) bg = u32(g_palette.accent), fg = u32(g_palette.on_accent);
+    if (style == ButtonStyle::Danger) bg = u32(g_palette.danger), fg = u32(g_palette.on_accent);
+    if (hot && enabled) bg = mix(bg, IM_COL32(255, 255, 255, 255), 0.08f);
+    const float r = tok::radius_sm * u;
+    dl->AddRectFilled(min, max, mix(bg & 0x00FFFFFF, bg, alpha), r);
+    if (style == ButtonStyle::Secondary) dl->AddRect(min, max, u32(g_palette.border, alpha), r, 0, std::max(1.0f, u));
+    const float size = tok::font_control * u;
+    const float w = text_width(semibold(), size, label);
+    const ImU32 fgc = (fg & 0x00FFFFFF) | (static_cast<ImU32>(float((fg >> 24) & 0xFF) * alpha) << 24);
+    text(dl, semibold(), size, ImVec2(min.x + (max.x - min.x - w) * 0.5f, min.y + (max.y - min.y - size) * 0.5f - u * 0.5f), fgc, label);
+    if (focus) focus_ring(dl, min, max, r, u);
+}
+
+void toggle(ImDrawList* dl, ImVec2 min, bool on, bool hot, bool focus, bool enabled, float u) {
+    const float w = tok::toggle_w * u, h = tok::toggle_h * u, alpha = enabled ? 1.0f : 0.4f;
+    const ImVec2 max(min.x + w, min.y + h);
+    ImU32 bg = on ? u32(g_palette.accent, alpha) : u32(g_palette.surface_raised, alpha);
+    if (hot && enabled) bg = mix(bg, IM_COL32(255, 255, 255, 255), 0.08f);
+    dl->AddRectFilled(min, max, bg, h * 0.5f);
+    if (!on) dl->AddRect(min, max, u32(g_palette.border, alpha), h * 0.5f, 0, std::max(1.0f, u));
+    const float r = h * 0.5f - 4.0f * u;
+    const float cx = on ? max.x - h * 0.5f : min.x + h * 0.5f;
+    dl->AddCircleFilled(ImVec2(cx, min.y + h * 0.5f), r, on ? u32(g_palette.on_accent, alpha) : u32(g_palette.text_muted, alpha));
+    if (focus) focus_ring(dl, min, max, h * 0.5f, u);
+}
+
+void dropdown(ImDrawList* dl, ImVec2 min, ImVec2 max, const char* value, bool open, bool hot, bool focus, bool enabled, float u) {
+    const float alpha = enabled ? 1.0f : 0.4f, r = tok::radius_sm * u;
+    ImU32 bg = u32(g_palette.surface_raised, alpha);
+    if ((hot || open) && enabled) bg = mix(bg, IM_COL32(255, 255, 255, 255), 0.06f);
+    dl->AddRectFilled(min, max, bg, r);
+    dl->AddRect(min, max, u32(g_palette.border, alpha), r, 0, std::max(1.0f, u));
+    const float size = tok::font_control * u, pad = tok::space_lg * u;
+    const float room = max.x - min.x - 2.0f * pad - 12.0f * u - 8.0f * u;
+    const std::string shown = fit(regular(), size, value, room);
+    text(dl, regular(), size, ImVec2(min.x + pad, min.y + (max.y - min.y - size) * 0.5f - u * 0.5f), u32(g_palette.text, alpha), shown.c_str());
+    const ImVec2 c(max.x - pad - 4.0f * u, (min.y + max.y) * 0.5f);
+    const float t = 4.0f * u;
+    dl->AddTriangleFilled(ImVec2(c.x - t, c.y - t * 0.5f), ImVec2(c.x + t, c.y - t * 0.5f), ImVec2(c.x, c.y + t * 0.6f), u32(g_palette.text_muted, alpha));
+    if (focus) focus_ring(dl, min, max, r, u);
+}
+
+void dropdown_menu(ImDrawList* dl, ImVec2 min, ImVec2 max, float u) {
+    shadow(dl, min, max, tok::radius_md * u, u);
+    dl->AddRectFilled(min, max, u32(g_palette.surface_raised), tok::radius_md * u);
+    dl->AddRect(min, max, u32(g_palette.border), tok::radius_md * u, 0, std::max(1.0f, u));
+}
+
+void dropdown_option(ImDrawList* dl, ImVec2 min, ImVec2 max, const char* label, bool current, bool hot, float u) {
+    if (hot) dl->AddRectFilled(min, max, u32(g_palette.accent_selected), tok::radius_sm * u);
+    const float size = tok::font_control * u;
+    const std::string shown = fit(regular(), size, label, max.x - min.x - 2.0f * tok::space_lg * u - 20.0f * u);
+    text(dl, current ? semibold() : regular(), size, ImVec2(min.x + tok::space_lg * u, min.y + (max.y - min.y - size) * 0.5f - u * 0.5f),
+         u32(current ? g_palette.accent : g_palette.text), shown.c_str());
+}
+
+void slider(ImDrawList* dl, ImVec2 track_min, float value01, bool hot, bool focus, bool enabled, float u) {
+    const float alpha = enabled ? 1.0f : 0.4f, w = tok::slider_track * u, th = 6.0f * u, cy = track_min.y;
+    const float v = std::clamp(value01, 0.0f, 1.0f), x = track_min.x + w * v;
+    dl->AddRectFilled(ImVec2(track_min.x, cy - th * 0.5f), ImVec2(track_min.x + w, cy + th * 0.5f), u32(g_palette.surface_raised, alpha), th * 0.5f);
+    dl->AddRectFilled(ImVec2(track_min.x, cy - th * 0.5f), ImVec2(x, cy + th * 0.5f), u32(g_palette.accent, alpha), th * 0.5f);
+    const float r = (hot ? 9.0f : 8.0f) * u;
+    dl->AddCircleFilled(ImVec2(x, cy), r, u32(g_palette.text, alpha));
+    if (focus) dl->AddCircle(ImVec2(x, cy), r + 3.0f * u, u32(g_palette.accent), 0, std::max(2.0f, 2.0f * u));
+}
+
+void nav_item(ImDrawList* dl, ImVec2 min, ImVec2 max, Icon which, const char* label, bool active, bool hot, bool focus, bool danger, float u) {
+    const float r = tok::radius_md * u;
+    if (active) {
+        dl->AddRectFilled(min, max, u32(g_palette.accent_selected), r);
+        dl->AddRect(min, max, u32(g_palette.accent), r, 0, std::max(1.0f, u));
+    } else if (hot) {
+        dl->AddRectFilled(min, max, u32(g_palette.surface_raised, 0.6f), r);
     }
+    const ImU32 fg = danger ? u32(g_palette.danger) : u32(active ? g_palette.text : g_palette.text_muted);
+    const float cy = (min.y + max.y) * 0.5f;
+    icon(dl, which, ImVec2(min.x + tok::space_lg * u + 10.0f * u, cy), 20.0f * u, fg);
+    const float size = tok::font_control * u;
+    text(dl, regular(), size, ImVec2(min.x + 48.0f * u, cy - size * 0.5f - u * 0.5f), fg, label);
+    if (focus) focus_ring(dl, min, max, r, u);
+}
+
+void scrollbar(ImDrawList* dl, ImVec2 track_min, ImVec2 track_max, float start01, float size01, float u) {
+    const float w = tok::scrollbar_w * u, h = track_max.y - track_min.y;
+    dl->AddRectFilled(track_min, ImVec2(track_min.x + w, track_max.y), u32(g_palette.surface), w * 0.5f);
+    const float top = track_min.y + h * start01, bottom = top + std::max(h * size01, 24.0f * u);
+    dl->AddRectFilled(ImVec2(track_min.x, top), ImVec2(track_min.x + w, std::min(bottom, track_max.y)), u32(g_palette.accent), w * 0.5f);
+}
+
+void note(ImDrawList* dl, ImVec2 min, ImVec2 max, const char* message, bool error, float u) {
+    const float r = tok::radius_md * u;
+    dl->AddRectFilled(min, max, error ? u32(g_palette.danger_bg) : u32(g_palette.surface), r);
+    dl->AddRect(min, max, error ? u32(g_palette.danger, 0.6f) : u32(g_palette.border), r, 0, std::max(1.0f, u));
+    const float size = tok::font_control * u;
+    const std::string shown = fit(regular(), size, message, max.x - min.x - 2.0f * tok::space_lg * u);
+    text(dl, regular(), size, ImVec2(min.x + tok::space_lg * u, min.y + (max.y - min.y - size) * 0.5f - u * 0.5f),
+         error ? u32(g_palette.text) : u32(g_palette.text_muted), shown.c_str());
 }
 
 }  // namespace torecomp::overlay::theme

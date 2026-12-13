@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 // The in-game settings overlay: Dear ImGui over the program's window and OpenGL context (see
-// include/torecomp/overlay/overlay.h). Its pages and rows come from the game's manifest; what the program has to do
-// itself (devices, key capture, applying files) goes through Host.
+// include/torecomp/overlay/overlay.h), drawn as the Penpot design "overlay" says (theme.h): a navigation on the left,
+// one page of titled cards on the right, a dropdown menu and two confirmation dialogs on top. Its pages and rows come
+// from the game's manifest (settings with their `page`, groups as the cards' titles) and from what the program fills
+// through Host::sections; what the program has to do itself (devices, key capture, applying files) goes through Host.
 //
 // Input: while the overlay is open every keyboard / mouse / gamepad event is consumed (process_event returns true) and
 // the host is told to hand the game a controller at rest (Host::set_suspended). The gamepad is read by ImGui's SDL3
@@ -11,93 +13,87 @@
 //
 // The overlay keeps no setting of its own: every change is one Instance call (the file is edited in place) followed
 // by Host::changed. There is one overlay per process, because ImGui's context is global.
+//
+// Everything is drawn by hand with the draw lists (theme.cpp has the components); ImGui is only the window, the scroll
+// area, the hit tests and the text field.
 #include "torecomp/overlay/overlay.h"
 
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
-#include <cctype>
-#include <cstring>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
-#include <system_error>
 #include <sstream>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
 #include "imgui.h"
 #include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl3.h"
-#include "imgui_internal.h"  // the key ownership calls and the current window's text baseline
+#include "imgui_internal.h"  // the key ownership calls
+#include "strings.h"
 #include "theme.h"
 
 namespace torecomp::overlay {
 namespace {
 
-// ---------------------------------------------------------------------------------------------------------------
-// Text. Every string of the overlay's own is here, so a translation only has to replace this block (the font, Cabin,
-// covers the Latin alphabets). Everything else the player reads comes from the manifest.
-// ---------------------------------------------------------------------------------------------------------------
-namespace kText {
-const char* const title = "Settings";
-const char* const help_page = "Help";
-const char* const quit_page = "Quit";
+namespace th = theme;
+using th::tok::row_h;
+using str::tr;
+using Id = str::Id;
 
-const char* const on = "On";
-const char* const off = "Off";
-const char* const unavailable = " (unavailable)";
-
-const char* const primary = "Primary";
-const char* const secondary = "Secondary";
-const char* const column[] = {"Third", "Fourth"};
-const char* const none_bound = "-";
-const char* const press_key = "Press a key...";
-const char* const press_pad_chip = "Press...";
-const char* const press_pad = "Press a button or move a stick...";
-const char* const press_hint = "Esc cancels; it also gives up after 5 seconds.";
-const char* const no_host = "This program cannot read keys and buttons for rebinding.";
-const char* const clear = "Clear";
-const char* const defaults_row = "Defaults";
-const char* const restore = "Restore defaults";
-const char* const restore_confirm = "Click again to restore";
-
-const char* const quit_row = "Exit";
-const char* const quit_button = "Quit the game";
-const char* const quit_confirm = "Click again to quit";
-const char* const quit_note = "Ends the game. Your settings are already saved.";
-
-const char* const help_open = "F1 or the gamepad's Guide button (or Back + Start) opens and closes this panel.";
-const char* const help_nav = "Up / Down (D-pad or left stick) pick a line, Left / Right change it, Enter or A act on it.";
-const char* const help_close = "Esc or B closes the panel.";
-const char* const help_pages = "Page Up / Page Down or LB / RB switch pages.";
-const char* const help_saved = "Settings are saved as soon as you change them.";
-const char* const help_files = "They live in these files, which the launcher edits too:";
-const char* const help_no_files = "No configuration file is declared: nothing is saved.";
-const char* const save_failed = "The change could not be saved.";
-}  // namespace kText
-
-// ---------------------------------------------------------------------------------------------------------------
-// State
-// ---------------------------------------------------------------------------------------------------------------
-constexpr float kBaseFontSize = 19.0f;      // at kReferenceHeight
-constexpr float kReferenceHeight = 720.0f;  // window height where the interface is drawn at 1x
 constexpr double kCaptureTimeout = 5.0;
 constexpr double kListRefresh = 2.0;
+constexpr double kHostRefresh = 0.5;
 constexpr double kConfirmWindow = 4.0;
 constexpr double kSliderCommitInterval = 0.1;  // a dragged slider writes the file at most this often
 constexpr ImGuiID kNavOwner = 0x0E57;
+constexpr float kMinScale = 0.8f;  // below this the text is too small to read; the panel then follows the window instead
+
+// ---------------------------------------------------------------------------------------------------------------
+// Pages
+// ---------------------------------------------------------------------------------------------------------------
+enum class Group { Display, Controls, Data, Extras, None };
+
+struct PageDef {
+    const char* id;
+    Group group;
+    th::Icon icon;
+    Id title;
+};
+
+// The navigation, top to bottom. Restart and Quit sit at the foot of it (see `Page::Kind`).
+constexpr PageDef kPageDefs[] = {
+    {"video", Group::Display, th::Icon::Monitor, Id::page_video},
+    {"speed", Group::Display, th::Icon::FastForward, Id::page_speed},
+    {"capture", Group::Display, th::Icon::Camera, Id::page_capture},
+    {"audio", Group::Display, th::Icon::Speaker, Id::page_audio},
+    {"controls", Group::Controls, th::Icon::Gamepad, Id::page_controls},
+    {"language", Group::Controls, th::Icon::Globe, Id::page_language},
+    {"memory-card", Group::Data, th::Icon::Card, Id::page_memory_card},
+    {"quick-saves", Group::Data, th::Icon::Save, Id::page_quick_saves},
+    {"mods", Group::Extras, th::Icon::Cube, Id::page_mods},
+    {"cheats", Group::Extras, th::Icon::Wand, Id::page_cheats},
+    {"game", Group::Extras, th::Icon::Gamepad, Id::page_game},
+    {"help", Group::None, th::Icon::Help, Id::page_help},
+};
 
 struct Page {
-    enum Kind { Settings, Help, Quit } kind = Settings;
-    std::string name;
-    std::vector<int> settings;  // indices into manifest().settings, in manifest order
+    enum Kind { Normal, Restart, Quit } kind = Normal;
+    const PageDef* def = nullptr;  // null for Restart and Quit
+    std::vector<int> settings;     // indices into manifest().settings, in manifest order
 };
 
 struct Capture {
@@ -116,6 +112,30 @@ struct Pending {  // a slider being dragged: committed at most every kSliderComm
     double committed_at = 0.0;
 };
 
+struct HostCache {
+    std::vector<HostSection> sections;
+    double at = -1e9;
+    bool dirty = true;
+};
+
+// The dropdown menu that is open (at most one), drawn above everything.
+struct Menu {
+    bool open = false;
+    std::string key;            // which control opened it
+    ImVec2 min{}, max{};        // the dropdown's rectangle
+    std::vector<std::string> items;
+    int current = -1;
+    int hot = 0;                // the highlighted option
+    int top = 0;                // the first option shown, when there are more than fit
+    std::function<void(int)> pick;
+};
+
+enum class Modal { None, Restart, Quit };
+
+struct Input {  // what the keys and the pad said this frame
+    bool up = false, down = false, left = false, right = false, activate = false, back = false;
+};
+
 struct State {
     SDL_Window* window = nullptr;
     Host* host = nullptr;
@@ -128,15 +148,16 @@ struct State {
     bool quit = false;
     bool cursor_was_visible = true;
 
-    std::unique_ptr<ImGuiStyle> base_style;  // unscaled; the live style is rebuilt from it when the scale changes
-    float scale = 0.0f;
+    float u = 1.0f;       // pixels per design pixel, for the panel
+    float hud_u = 1.0f;   // the same for the statistics
 
     // What the files say, read again only when Instance::generation() changes.
     uint64_t cache_generation = ~uint64_t{0};
     std::vector<Value> values;
     std::vector<char> enabled;
     std::string glyphs = "GameCube";  // input/glyphs: which controller's button names to show
-    bool stats_on = false;            // video/stats == "fps"
+    int stats_mode = 0;               // video/stats: 0 off, 1 fps, 2 detailed
+    float user_scale = 1.0f;          // overlay/scale
 
     std::vector<Page> pages;
     int page = 0;
@@ -147,26 +168,37 @@ struct State {
 
     std::map<std::string, std::vector<std::string>> lists;  // Host::list results, refreshed every kListRefresh seconds
     double lists_at = -1e9;
+    std::map<std::string, HostCache> host_cache;
     bool pad_first = false;  // a pad was connected when the panel opened: its bindings come first
     bool pad_hold = false;   // a pad capture ended: navigation waits until the pad's buttons are released
 
-    int armed_key = -2;  // the "click again" button that was clicked once (-1: quit, else a setting index)
+    std::string armed_key;   // the "click again" button that was clicked once
     double armed_until = 0.0;
     Pending pending;
+    Menu menu;
+    Modal modal = Modal::None;
+    int modal_focus = 0;  // 0: Cancel, 1: the confirm button
 
     char text_buf[260] = {};
 
     // Console-style navigation: one row has the focus; Up / Down move it, Left / Right change its value, A / Enter act.
+    Input in;
     int nav_row = 0;
-    int nav_col = 0;          // the chip of a binding row (the last one is Clear)
+    int nav_col = 0;          // the button of a row with several (the last one of a bindings row is Clear)
     int nav_page = -1;        // the page the focus belongs to
+    bool nav_visible = true;  // the focus ring shows (keys or pad were used last, not the mouse)
     int row_counter = 0;      // rows drawn so far this frame
     int row_count_prev = 0;   // rows of the page last frame
     int nav_adjust = 0;       // -1 / +1: Left / Right pressed this frame, until a row takes it
     bool nav_activate = false;
     bool scroll_pending = false;  // keep the focused row in view
     int scroll_delta = 0;         // pages without rows: Up / Down scroll
-    std::string help_now, help_prev;  // the help of the focused row, shown in the bottom bar (one frame late)
+    float scroll_y = 0.0f, scroll_max = 0.0f;  // of the page, for the scrollbar
+
+    std::array<float, 240> frame_times{};  // seconds, a ring, for the detailed statistics
+    size_t frames = 0;
+    int menu_opened_frame = -1;   // the frame the menu / dialog opened on: the click or key that opened it must not also act in it
+    int modal_opened_frame = -1;
 };
 
 State g;
@@ -174,22 +206,32 @@ State g;
 const Setting& setting(int i) { return g.instance->manifest().settings[static_cast<size_t>(i)]; }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Look
+// Texts: the manifest's, in the overlay's language when the setting has a translation
 // ---------------------------------------------------------------------------------------------------------------
-ImVec4 accent() { return theme::highlight(); }
-ImVec4 error_color() { return theme::error(); }
-using theme::with_alpha;
-
-// The interface follows the window height: 1x at 720 px, 0.75x..3x. The style is rebuilt from the unscaled copy so
-// repeated resizes never accumulate rounding; the font atlas is not touched (ImGui 1.92 rasterizes fonts at the
-// size asked for, through style.FontScaleMain).
-void apply_scale(float scale) {
-    ImGuiStyle& st = ImGui::GetStyle();
-    st = *g.base_style;
-    st.ScaleAllSizes(scale);
-    st.FontSizeBase = kBaseFontSize;
-    st.FontScaleMain = scale;
-    g.scale = scale;
+const Localized* localized(const Setting& s) {
+    const auto it = s.l10n.find(str::language());
+    return it == s.l10n.end() ? nullptr : &it->second;
+}
+const std::string& label_of(const Setting& s) {
+    const Localized* l = localized(s);
+    return l && !l->label.empty() ? l->label : s.label;
+}
+const std::string& help_of(const Setting& s) {
+    const Localized* l = localized(s);
+    return l && !l->help.empty() ? l->help : s.help;
+}
+const std::string& group_of(const Setting& s) {
+    const Localized* l = localized(s);
+    return l && !l->group.empty() ? l->group : s.group;
+}
+std::string choice_label(const Setting& s, size_t i) {
+    const Localized* l = localized(s);
+    if (l && i < l->choices.size() && !l->choices[i].empty()) return l->choices[i];
+    return s.choices[i].label;
+}
+std::string empty_label_of(const Setting& s) {
+    const Localized* l = localized(s);
+    return l && !l->empty_label.empty() ? l->empty_label : s.dynamic->empty_label;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -216,7 +258,13 @@ void refresh_cache() {
     const std::optional<std::string> glyphs = g.instance->raw("input", "glyphs");
     g.glyphs = glyphs ? unquote(*glyphs) : "GameCube";
     const std::optional<std::string> stats = g.instance->raw("main", "video/stats");
-    g.stats_on = stats && unquote(*stats) == "fps";
+    const std::string mode = stats ? unquote(*stats) : "off";
+    g.stats_mode = mode == "fps" ? 1 : mode == "detailed" ? 2 : 0;
+    const std::optional<std::string> language = g.instance->raw("main", "overlay/language");
+    str::set_language(language ? unquote(*language) : "en");
+    const std::optional<std::string> scale = g.instance->raw("main", "overlay/scale");
+    const double v = scale ? std::atof(unquote(*scale).c_str()) : 1.0;
+    g.user_scale = v >= 0.5 && v <= 3.0 ? static_cast<float>(v) : 1.0f;
 }
 
 // A write went through (or not): the program re-reads its files, or the player sees why not.
@@ -225,7 +273,7 @@ void written(const Setting& s, bool ok, const std::string& error) {
         g.error.clear();
         if (g.host) g.host->changed(s);
     } else {
-        g.error = error.empty() ? kText::save_failed : error;
+        g.error = error.empty() ? tr(Id::save_failed) : error;
     }
 }
 
@@ -271,6 +319,20 @@ const std::vector<std::string>& dynamic_items(const std::string& list) {
     return it->second;
 }
 
+// What the host fills a page with, asked at most every kHostRefresh seconds (at once after a row event).
+const std::vector<HostSection>& host_sections(const std::string& page) {
+    static const std::vector<HostSection> none;
+    if (!g.host) return none;
+    HostCache& c = g.host_cache[page];
+    const double now = ImGui::GetTime();
+    if (c.dirty || now - c.at > kHostRefresh) {
+        c.sections = g.host->sections(page);
+        c.at = now;
+        c.dirty = false;
+    }
+    return c.sections;
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Console-style navigation. A page is a list of rows; exactly one has the focus. A row takes the Left / Right and A
 // presses of the frame when it has the focus (and is not greyed out).
@@ -278,91 +340,22 @@ const std::vector<std::string>& dynamic_items(const std::string& list) {
 struct RowState {
     bool open = false;
     bool enabled = true;
-    float top = 0.0f;
     int index = -1;
 } g_row;
 
 bool row_focused() { return g_row.open && g_row.index == g.nav_row; }
 
 bool take_adjust(int& dir) {
-    if (!row_focused() || !g_row.enabled || g.nav_adjust == 0) return false;
+    if (!row_focused() || !g_row.enabled || g.nav_adjust == 0 || g.menu.open || g.modal != Modal::None) return false;
     dir = g.nav_adjust;
     g.nav_adjust = 0;
     return true;
 }
 
 bool take_activate() {
-    if (!row_focused() || !g_row.enabled || !g.nav_activate) return false;
+    if (!row_focused() || !g_row.enabled || !g.nav_activate || g.menu.open || g.modal != Modal::None) return false;
     g.nav_activate = false;
     return true;
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// Layout helpers
-// ---------------------------------------------------------------------------------------------------------------
-// A row is a label at the left and a control at the right, closed by a fine line. The focused row (Up / Down, or the
-// mouse passing over it) is the lighter one with the feather in the margin, as in the series' option screens.
-void row_close() {
-    if (!g_row.open) return;
-    const ImGuiStyle& st = ImGui::GetStyle();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float x0 = ImGui::GetWindowPos().x, x1 = x0 + ImGui::GetWindowWidth();
-    const float top = g_row.top, bottom = ImGui::GetCursorScreenPos().y - st.ItemSpacing.y * 0.5f;
-    const ImGuiIO& io = ImGui::GetIO();
-    // The mouse moves the focus onto the row it passes over (not while it rests, so the pad keeps it).
-    if ((io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f) && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
-        io.MousePos.x >= x0 && io.MousePos.x < x1 && io.MousePos.y >= top && io.MousePos.y < bottom)
-        g.nav_row = g_row.index;
-    const bool hot = g_row.index == g.nav_row;
-    g_row.open = false;
-    // The look decides how a row is closed: its line, and for the focused one its band and cursor (in the margin,
-    // outside the child's clip rectangle, so on the foreground list).
-    theme::draw_row(dl, ImGui::GetForegroundDrawList(), x0, top, x1, bottom, hot, ImGui::GetFontSize() / 17.0f);
-}
-
-void row_label(const std::string& text, const std::string& help = {}, bool enabled = true) {
-    row_close();
-    g_row.open = true;
-    g_row.enabled = enabled;
-    g_row.index = g.row_counter++;
-    g_row.top = ImGui::GetCursorScreenPos().y - ImGui::GetStyle().ItemSpacing.y * 0.5f;
-    if (g_row.index == g.nav_row) g.help_now = help;
-    ImGui::AlignTextToFramePadding();
-    const float inset = ImGui::GetFontSize() * 1.1f;  // the label does not touch the edge of the bar
-    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + inset);
-    const ImVec2 at = ImGui::GetCursorScreenPos();
-    const float shadow = ImGui::GetFontSize() * 0.07f;
-    ImGui::GetWindowDrawList()->AddText(ImVec2(at.x + shadow, at.y + shadow + ImGui::GetCurrentWindow()->DC.CurrLineTextBaseOffset),
-                                        IM_COL32(0, 0, 20, static_cast<int>(190.0f * ImGui::GetStyle().Alpha)), text.c_str());
-    ImGui::TextUnformatted(text.c_str());
-    if (g.scroll_pending && g_row.index == g.nav_row) {  // the focus moved: bring the row into view
-        ImGui::SetScrollHereY(0.5f);
-        g.scroll_pending = false;
-    }
-    ImGui::SameLine(ImGui::GetFontSize() * 12.0f + inset);
-}
-
-// A small heading over a group of rows: spaced dim capitals, not focusable.
-void group_heading(const std::string& text) {
-    row_close();
-    const float fs = ImGui::GetFontSize();
-    ImGui::Dummy(ImVec2(0.0f, fs * 0.35f));
-    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + fs * 1.1f);
-    const ImVec2 at = ImGui::GetCursorScreenPos();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImU32 color = ImGui::ColorConvertFloat4ToU32(ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    float x = at.x;
-    for (size_t i = 0; i < text.size();) {
-        const unsigned char lead = static_cast<unsigned char>(text[i]);
-        const size_t len = lead < 0x80 ? 1 : lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : 2;  // keep a UTF-8 sequence whole
-        char one[5] = {};
-        std::memcpy(one, text.data() + i, std::min(len, text.size() - i));
-        if (lead < 0x80 && lead >= 'a' && lead <= 'z') one[0] = static_cast<char>(lead - 'a' + 'A');
-        dl->AddText(ImVec2(x, at.y), color, one);
-        x += ImGui::CalcTextSize(one).x + fs * (lead == ' ' ? 0.35f : 0.16f);
-        i += len;
-    }
-    ImGui::Dummy(ImVec2(x - at.x, ImGui::GetTextLineHeight()));
 }
 
 int step_index(int index, int dir, int count) {
@@ -370,107 +363,205 @@ int step_index(int index, int dir, int count) {
     return (index + count + dir) % count;
 }
 
-// The labels side by side ("On Off"): the current one lit, the others dim; a click picks one, Left / Right move
-// (wrapping), A moves forward. `flip` shows a two-label pair "Off, On" as "On Off", the way the series draws it.
-// True when the index changed.
-bool segmented(const char* id, int& index, const std::vector<std::string>& labels, bool flip) {
-    const int count = static_cast<int>(labels.size());
-    bool changed = false;
-    int dir = 0;
-    if (take_adjust(dir)) {
-        index = step_index(index, dir, count);
-        changed = true;
-    } else if (take_activate()) {
-        index = step_index(index, 1, count);
-        changed = true;
+// ---------------------------------------------------------------------------------------------------------------
+// Layout helpers: a page is a column of sections (a title and a card of rows). `y` is the screen position of the next
+// thing to place, inside the scroll area.
+// ---------------------------------------------------------------------------------------------------------------
+struct CardState {
+    float x0 = 0, x1 = 0;  // the card's outer rectangle
+    float top = 0;         // where the card starts
+    float y = 0;           // where the next row starts
+    int rows = 0;
+    int sections = 0;      // sections drawn so far on the page
+    float y_page = 0;      // where the next section starts
+};
+CardState g_card;
+
+struct RowFrame {
+    float x0 = 0, x1 = 0;  // the room of the row inside the card's padding
+    float top = 0, h = 0;
+    bool enabled = true;
+    bool focus = false;    // the pad / keyboard cursor is on this row
+};
+
+ImDrawList* dl() { return ImGui::GetWindowDrawList(); }
+
+ImU32 text_color(bool enabled = true) { return th::u32(th::palette().text, enabled ? 1.0f : 0.4f); }
+ImU32 muted_color(bool enabled = true) { return th::u32(th::palette().text_muted, enabled ? 1.0f : 0.5f); }
+
+bool hit(const char* id, ImVec2 min, ImVec2 max, bool* hot = nullptr, bool* held = nullptr) {
+    ImGui::SetCursorScreenPos(min);
+    const bool pressed = ImGui::InvisibleButton(id, ImVec2(std::max(1.0f, max.x - min.x), std::max(1.0f, max.y - min.y)));
+    if (hot) *hot = ImGui::IsItemHovered();
+    if (held) *held = ImGui::IsItemActive();
+    return pressed;
+}
+
+void section_begin(const std::string& title) {
+    const float u = g.u;
+    if (g_card.sections > 0) g_card.y_page += 18.0f * u;
+    float y = g_card.y_page;
+    if (!title.empty()) {
+        th::text(dl(), th::semibold(), th::tok::font_control * u, ImVec2(g_card.x0, y), text_color(), title.c_str());
+        y += 18.0f * u + th::tok::space_sm * u;
     }
-    ImGui::PushID(id);
-    ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0, 0, 0, 0));
-    const float pad = ImGui::GetFontSize() * 1.2f;
-    for (int k = 0; k < count; ++k) {
-        const int i = flip ? count - 1 - k : k;
-        const char* label = labels[static_cast<size_t>(i)].c_str();
-        const bool lit = index == i;
-        ImGui::PushID(i);
-        ImGui::PushStyleColor(ImGuiCol_Text, lit ? theme::highlight() : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        if (ImGui::Selectable(label, false, ImGuiSelectableFlags_None, ImVec2(ImGui::CalcTextSize(label).x + pad, 0.0f)) && !lit) {
-            index = i;
-            changed = true;
+    g_card.top = y;
+    g_card.y = y + 10.0f * u;
+    g_card.rows = 0;
+    ++g_card.sections;
+    dl()->ChannelsSplit(2);
+    dl()->ChannelsSetCurrent(1);
+}
+
+void section_end() {
+    const float u = g.u;
+    const float bottom = g_card.y + 10.0f * u;
+    dl()->ChannelsSetCurrent(0);
+    th::card(dl(), ImVec2(g_card.x0, g_card.top), ImVec2(g_card.x1, bottom), u);
+    dl()->ChannelsMerge();
+    g_card.y_page = bottom;
+}
+
+// A paragraph under a card (or alone): an explanation, an empty state.
+void section_note(const std::string& text) {
+    const float u = g.u;
+    const float y = g_card.y_page + th::tok::space_sm * u;
+    const float size = th::tok::font_caption * u, wrap = g_card.x1 - g_card.x0;
+    const float h = th::text_wrapped(dl(), th::regular(), size, ImVec2(g_card.x0, y), muted_color(), text.c_str(), wrap);
+    g_card.y_page = y + h;
+}
+
+// Starts a row: the label and its description at the left, `control_w` reserved at the right. Returns where it is.
+RowFrame row_begin(const std::string& label, const std::string& help, bool enabled, float control_w, bool focusable = true, ImU32 help_color = 0) {
+    const float u = g.u;
+    RowFrame r;
+    r.x0 = g_card.x0 + th::tok::space_lg * u;
+    r.x1 = g_card.x1 - th::tok::space_lg * u;
+    r.top = g_card.y;
+    r.enabled = enabled;
+    const float wrap = std::max(120.0f * u, r.x1 - r.x0 - control_w - (control_w > 0 ? 24.0f * u : 0.0f));
+    const float label_size = th::tok::font_body * u, help_size = th::tok::font_caption * u;
+    const float label_h = th::wrapped_height(th::semibold(), label_size, label.c_str(), wrap);
+    const float help_h = help.empty() ? 0.0f : th::wrapped_height(th::regular(), help_size, help.c_str(), wrap) + 3.0f * u;
+    const float block = label_h + help_h;
+    r.h = std::max(row_h * u, block + 20.0f * u);
+    if (g_card.rows > 0) th::divider(dl(), r.x0, r.x1, r.top, u);
+    float y = r.top + (r.h - block) * 0.5f;
+    th::text_wrapped(dl(), th::semibold(), label_size, ImVec2(r.x0, y), text_color(enabled), label.c_str(), wrap);
+    if (!help.empty())
+        th::text_wrapped(dl(), th::regular(), help_size, ImVec2(r.x0, y + label_h + 3.0f * u), help_color ? help_color : muted_color(enabled),
+                         help.c_str(), wrap);
+    g_row = RowState{};
+    if (focusable) {
+        g_row.open = true;
+        g_row.enabled = enabled;
+        g_row.index = g.row_counter++;
+        r.focus = g.nav_visible && g_row.index == g.nav_row && enabled;
+        if (g.scroll_pending && g_row.index == g.nav_row) {  // the focus moved: bring the row into view
+            ImGui::SetCursorScreenPos(ImVec2(r.x0, r.top));
+            ImGui::SetScrollHereY(0.5f);
+            g.scroll_pending = false;
         }
-        ImGui::PopStyleColor();
-        ImGui::PopID();
-        if (k + 1 < count) ImGui::SameLine();
     }
-    ImGui::PopStyleColor();
-    ImGui::PopID();
-    return changed;
+    return r;
 }
 
-// "< value >": the arrows step through the items (wrapping), a click on the value steps forward. `index` -1 shows "-".
-// True on a change.
-bool arrow_choice(const char* id, int& index, const std::vector<std::string>& items) {
-    const int count = static_cast<int>(items.size());
-    if (count == 0) return false;
-    const float fs = ImGui::GetFontSize();
-    float width = fs * 8.0f;
-    for (const std::string& item : items) width = std::max(width, ImGui::CalcTextSize(item.c_str()).x + fs * 1.5f);
-    width = std::min(width, fs * 24.0f);
+void row_end(RowFrame& r) {
+    // The mouse moves the focus onto the row it passes over (not while it rests, so the pad keeps it).
+    const ImGuiIO& io = ImGui::GetIO();
+    if (g_row.open && (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f) && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
+        io.MousePos.x >= g_card.x0 && io.MousePos.x < g_card.x1 && io.MousePos.y >= r.top && io.MousePos.y < r.top + r.h) {
+        g.nav_row = g_row.index;
+        g.nav_visible = false;
+    }
+    g_row.open = false;
+    g_card.y += r.h;
+    ++g_card.rows;
+}
+
+float row_mid(const RowFrame& r, float h) { return r.top + (r.h - h) * 0.5f; }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Controls
+// ---------------------------------------------------------------------------------------------------------------
+bool ctl_toggle(const RowFrame& r, const char* id, bool& on) {
+    const float u = g.u;
+    const ImVec2 min(r.x1 - th::tok::toggle_w * u, row_mid(r, th::tok::toggle_h * u));
+    const ImVec2 max(min.x + th::tok::toggle_w * u, min.y + th::tok::toggle_h * u);
+    bool hot = false;
     bool changed = false;
+    if (hit(id, min, max, &hot)) {
+        on = !on;
+        changed = true;
+    }
     int dir = 0;
     if (take_adjust(dir)) {
-        index = step_index(index, dir, count);
-        changed = true;
+        const bool want = dir > 0;
+        changed = changed || want != on;
+        on = want;
     } else if (take_activate()) {
-        index = step_index(index, 1, count);
+        on = !on;
         changed = true;
     }
-    ImGui::PushID(id);
-    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
-    if (ImGui::ArrowButton("##prev", ImGuiDir_Left)) {
-        index = step_index(index, -1, count);
-        changed = true;
-    }
-    ImGui::SameLine();
-    ImGui::PushStyleColor(ImGuiCol_Text, theme::highlight());
-    ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.5f, 0.0f));
-    const char* shown = index >= 0 ? items[static_cast<size_t>(index)].c_str() : kText::none_bound;
-    if (ImGui::Selectable(shown, false, ImGuiSelectableFlags_None, ImVec2(width, 0.0f))) {
-        index = step_index(index, 1, count);
-        changed = true;
-    }
-    ImGui::PopStyleVar();
-    ImGui::PopStyleColor();
-    ImGui::SameLine();
-    if (ImGui::ArrowButton("##next", ImGuiDir_Right)) {
-        index = step_index(index, 1, count);
-        changed = true;
-    }
-    ImGui::PopStyleColor();
-    ImGui::PopID();
+    th::toggle(dl(), min, on, hot && r.enabled, r.focus, r.enabled, u);
     return changed;
 }
 
-void error_text(const std::string& message) {
-    ImGui::PushStyleColor(ImGuiCol_Text, error_color());
-    ImGui::TextWrapped("%s", message.c_str());
-    ImGui::PopStyleColor();
+void open_menu(const std::string& key, ImVec2 min, ImVec2 max, std::vector<std::string> items, int current, std::function<void(int)> pick) {
+    Menu m;
+    m.open = true;
+    m.key = key;
+    m.min = min;
+    m.max = max;
+    m.items = std::move(items);
+    m.current = current;
+    m.hot = std::max(0, current);
+    m.pick = std::move(pick);
+    g.menu = std::move(m);
+    g.menu_opened_frame = ImGui::GetFrameCount();
+}
+
+// A dropdown: a click or A opens the menu of `items`; Left / Right step through them without opening it.
+void ctl_dropdown(const RowFrame& r, const std::string& key, const std::vector<std::string>& items, int current, std::function<void(int)> pick) {
+    const float u = g.u;
+    const float w = 240.0f * u, h = th::tok::control_h * u;
+    const ImVec2 min(r.x1 - w, row_mid(r, h)), max(r.x1, min.y + h);
+    const bool open = g.menu.open && g.menu.key == key;
+    bool hot = false;
+    const bool pressed = hit(key.c_str(), min, max, &hot);
+    const std::string shown = current >= 0 && current < static_cast<int>(items.size()) ? items[static_cast<size_t>(current)] : "-";
+    th::dropdown(dl(), min, max, shown.c_str(), open, hot && r.enabled, r.focus, r.enabled, u);
+    if (items.empty()) return;
+    int dir = 0;
+    if (take_adjust(dir)) {
+        pick(step_index(current, dir, static_cast<int>(items.size())));
+    } else if (pressed || take_activate()) {
+        if (open) g.menu.open = false;
+        else open_menu(key, min, max, items, current, std::move(pick));
+    }
+}
+
+// A button of the design, right edge at `right`; returns true when clicked.
+bool ctl_button(const RowFrame& r, const char* id, const char* label, float right, th::ButtonStyle style, bool focus, bool enabled, float* width_out = nullptr) {
+    const float u = g.u;
+    const float w = th::button_width(label, u), h = th::tok::control_h * u;
+    const ImVec2 min(right - w, row_mid(r, h)), max(right, min.y + h);
+    bool hot = false;
+    const bool pressed = enabled && hit(id, min, max, &hot);
+    th::button(dl(), min, max, label, style, hot, focus, enabled, u);
+    if (width_out) *width_out = w;
+    return pressed;
 }
 
 // "Click again" buttons: the first click arms for kConfirmWindow seconds, the second one inside it acts.
-bool confirm_button(int key, const char* label, const char* confirm_label, float width = 0.0f) {
-    const double now = ImGui::GetTime();
-    const bool armed = g.armed_key == key && now < g.armed_until;
-    if (armed) ImGui::PushStyleColor(ImGuiCol_Button, with_alpha(error_color(), 0.55f));
-    bool clicked = ImGui::Button(armed ? confirm_label : label, ImVec2(width, 0.0f));
-    clicked = take_activate() || clicked;
-    if (armed) ImGui::PopStyleColor();
-    if (!clicked) return false;
-    if (armed) {
+bool armed(const std::string& key) { return g.armed_key == key && ImGui::GetTime() < g.armed_until; }
+bool confirm_click(const std::string& key) {
+    if (armed(key)) {
         g.armed_until = 0.0;
         return true;
     }
     g.armed_key = key;
-    g.armed_until = now + kConfirmWindow;
+    g.armed_until = ImGui::GetTime() + kConfirmWindow;
     return false;
 }
 
@@ -516,7 +607,7 @@ void cancel_capture() {
 
 void start_capture(int setting_index, int action, int slot, bool pad) {
     if (!g.host) {
-        g.error = kText::no_host;
+        g.error = tr(Id::no_host);
         return;
     }
     cancel_capture();
@@ -538,7 +629,7 @@ void finish_capture(const std::string& name) {
         names.push_back(name);
     for (size_t i = names.size(); i-- > 0;)
         if (i != pos && names[i] == name) names.erase(names.begin() + static_cast<std::ptrdiff_t>(i));
-    // The button that ended a pad capture is still down: it must not also act on the focused chip.
+    // The button that ended a pad capture is still down: it must not also act on the focused row.
     if (g.cap.pad) g.pad_hold = true;
     g.cap.active = false;
     write_keys(s, action, names);
@@ -555,31 +646,6 @@ void poll_capture() {
     } else if (ImGui::GetTime() - g.cap.started > kCaptureTimeout) {
         cancel_capture();
     }
-}
-
-void binding_chip(int setting_index, int action, int slot, bool pad, const std::vector<std::string>& names, float width, bool focused) {
-    const bool waiting = g.cap.active && g.cap.setting == setting_index && g.cap.action == action && g.cap.slot == slot;
-    std::string text;
-    if (waiting)
-        text = pad ? kText::press_pad_chip : kText::press_key;
-    else if (static_cast<size_t>(slot) < names.size())
-        text = pad ? pad_display_name(names[static_cast<size_t>(slot)], g.glyphs) : names[static_cast<size_t>(slot)];
-    else
-        text = kText::none_bound;
-    ImGui::PushID(slot);
-    if (waiting) ImGui::PushStyleColor(ImGuiCol_Button, with_alpha(accent(), 0.80f));
-    if (ImGui::Button(text.c_str(), ImVec2(width, 0.0f))) start_capture(setting_index, action, slot, pad);
-    if (waiting) ImGui::PopStyleColor();
-    if (focused)  // the pad's cursor is on this chip
-        ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::ColorConvertFloat4ToU32(accent()), 0.0f, 0, 2.0f);
-    ImGui::PopID();
-}
-
-std::string column_title(int slot) {
-    if (slot == 0) return kText::primary;
-    if (slot == 1) return kText::secondary;
-    if (slot - 2 < static_cast<int>(sizeof(kText::column) / sizeof(kText::column[0]))) return kText::column[slot - 2];
-    return "#" + std::to_string(slot + 1);
 }
 
 // The file's own spelling of a default, back to the launcher's names: "Left Shift" -> "Shift".
@@ -609,71 +675,71 @@ bool has_defaults(const Setting& s) {
     return false;
 }
 
-// One row per action: the name, `max` chips and a Clear button. On the focused row Left / Right move between the chips
-// and Clear, A rebinds the chip or clears the action.
+std::string bound_text(const std::vector<std::string>& names, bool pad) {
+    if (names.empty()) return tr(Id::none_bound);
+    std::string out;
+    for (const std::string& n : names) out += (out.empty() ? "" : " / ") + (pad ? pad_display_name(n, g.glyphs) : n);
+    return out;
+}
+
+// One row per action: its name, what it is bound to under it, and at the right one Edit button per bound name (Add for
+// a free slot) and Clear. On the focused row Left / Right move between the buttons, A acts.
 void draw_bindings(int idx, const Setting& s, bool on) {
-    const float fs = ImGui::GetFontSize();
+    const float u = g.u;
     const int max = std::max(1, s.bindings.max);
     const bool pad = !s.bindings.actions.empty() && s.bindings.actions.front().pad;
-    const float inset = fs * 1.1f, clear_w = fs * 4.0f;
-    const float spacing = ImGui::GetStyle().ItemSpacing.x;
-    // The chips shrink when there are many, to stay inside the panel (label column, chips, Clear, scrollbar).
-    const float room = ImGui::GetWindowWidth() - (fs * 12.0f + inset) - clear_w - fs * 3.0f - spacing * float(max + 1);
-    const float chip_w = std::clamp(room / float(max), fs * 3.0f, fs * 8.5f);
-
-    // The column titles, over the chips (same offsets as the rows' chips: label inset, then 12 em, then a chip and a gap).
-    row_close();
-    {
-        const float x1 = fs * 12.0f + inset;
-        for (int slot = 0; slot < max; ++slot) {
-            const std::string title = column_title(slot);
-            const float x = x1 + float(slot) * (chip_w + spacing) + (chip_w - ImGui::CalcTextSize(title.c_str()).x) * 0.5f;
-            if (slot == 0)
-                ImGui::SetCursorPosX(x);
-            else
-                ImGui::SameLine(x);
-            ImGui::TextDisabled("%s", title.c_str());
-        }
-    }
     for (size_t a = 0; a < s.bindings.actions.size(); ++a) {
         const BindingAction& action = s.bindings.actions[a];
         const std::vector<std::string> names = g.instance->keys(s, action);
-        row_label(action.label, s.help, on);
+        const bool waiting = g.cap.active && g.cap.setting == idx && g.cap.action == static_cast<int>(a);
+        char bound[300];
+        std::snprintf(bound, sizeof(bound), tr(Id::bound_to), bound_text(names, pad).c_str());
+        const std::string help = waiting ? std::string(pad ? tr(Id::press_pad) : tr(Id::press_key)) + "  " + tr(Id::press_hint) : bound;
+        // The buttons: `max` of them, then Clear when something is bound; their total width is reserved.
+        std::vector<std::string> labels;
+        for (int slot = 0; slot < max; ++slot) {
+            const bool taken = static_cast<size_t>(slot) < names.size();
+            labels.push_back(waiting && g.cap.slot == slot ? tr(Id::press_pad_short) : (taken || slot == 0 ? tr(Id::edit) : tr(Id::add)));
+        }
+        if (!names.empty()) labels.push_back(tr(Id::clear));
+        float total = 0.0f;
+        for (const std::string& l : labels) total += th::button_width(l.c_str(), u) + th::tok::space_sm * u;
+        RowFrame r = row_begin(action.label, help, on, total - th::tok::space_sm * u, true, waiting ? th::u32(th::palette().accent) : 0);
         const bool here = row_focused();
         int dir = 0;
-        if (here && take_adjust(dir)) g.nav_col = std::clamp(g.nav_col + dir, 0, max);
+        const int count = static_cast<int>(labels.size());
+        if (here && take_adjust(dir)) g.nav_col = std::clamp(g.nav_col + dir, 0, count - 1);
         const bool act = here && take_activate();
-        ImGui::PushID(static_cast<int>(a));
-        for (int slot = 0; slot < max; ++slot) {
-            binding_chip(idx, static_cast<int>(a), slot, action.pad, names, chip_w, here && g.nav_col == slot);
-            ImGui::SameLine();
+        float right = r.x1;
+        // Drawn from the right: Clear, then the slots last to first.
+        for (int b = count - 1; b >= 0; --b) {
+            const bool is_clear = !names.empty() && b == count - 1;
+            char id[40];
+            std::snprintf(id, sizeof(id), "bind%d_%zu_%d", idx, a, b);
+            float w = 0.0f;
+            const bool clicked = ctl_button(r, id, labels[static_cast<size_t>(b)].c_str(), right, th::ButtonStyle::Secondary,
+                                            r.focus && g.nav_col == b, on, &w);
+            right -= w + th::tok::space_sm * u;
+            const bool chosen = clicked || (act && g.nav_col == b);
+            if (!chosen) continue;
+            if (is_clear) {
+                if (g.cap.active) cancel_capture();
+                write_keys(s, action, {});
+            } else {
+                start_capture(idx, static_cast<int>(a), b, action.pad);
+            }
         }
-        ImGui::BeginDisabled(names.empty());
-        const bool clear = ImGui::Button(kText::clear, ImVec2(clear_w, 0.0f));
-        if (here && g.nav_col == max)
-            ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::ColorConvertFloat4ToU32(accent()), 0.0f, 0, 2.0f);
-        ImGui::EndDisabled();
-        if (static_cast<int>(names.size()) > max) {
-            ImGui::SameLine();
-            ImGui::TextDisabled("(+%d)", static_cast<int>(names.size()) - max);
-        }
-        ImGui::PopID();
-        if (act && g.nav_col < max) start_capture(idx, static_cast<int>(a), g.nav_col, action.pad);
-        if (clear || (act && g.nav_col == max && !names.empty())) {
-            if (g.cap.active) cancel_capture();
-            write_keys(s, action, {});
-        }
-    }
-
-    row_close();
-    if (g.cap.active && g.cap.setting == idx) {
-        ImGui::TextColored(accent(), "%s", pad ? kText::press_pad : kText::press_key);
-        ImGui::SameLine();
-        ImGui::TextDisabled("%s", kText::press_hint);
+        row_end(r);
     }
     if (has_defaults(s)) {
-        row_label(kText::defaults_row, s.help, on);
-        if (confirm_button(idx, kText::restore, kText::restore_confirm, fs * 11.0f)) {
+        const std::string key = "defaults" + std::to_string(idx);
+        const bool is_armed = armed(key);
+        const char* label = is_armed ? tr(Id::click_again) : tr(Id::restore);
+        RowFrame r = row_begin(tr(Id::restore_defaults), "", on, th::button_width(label, u));
+        char id[40];
+        std::snprintf(id, sizeof(id), "restore%d", idx);
+        const bool clicked = ctl_button(r, id, label, r.x1, is_armed ? th::ButtonStyle::Danger : th::ButtonStyle::Secondary, r.focus, on);
+        if ((clicked || take_activate()) && confirm_click(key)) {
             if (g.cap.active) cancel_capture();
             for (const BindingAction& action : s.bindings.actions) {
                 const auto it = s.defaults.find(action.key);
@@ -681,6 +747,7 @@ void draw_bindings(int idx, const Setting& s, bool on) {
                 if (!g.error.empty()) break;
             }
         }
+        row_end(r);
     }
 }
 
@@ -688,7 +755,7 @@ void draw_bindings(int idx, const Setting& s, bool on) {
 // Rows of a setting
 // ---------------------------------------------------------------------------------------------------------------
 struct NumberFormat {
-    std::string imgui;  // the printf format ImGui draws the value with
+    std::string imgui;  // the printf format the value is shown with
     int decimals;       // the decimals kept when writing (-1: all)
 };
 
@@ -704,10 +771,10 @@ double round_to(double v, int decimals) {
     return std::round(v * p) / p;
 }
 
-// The approved slider: while it is dragged the value is held in `g.pending` and written every kSliderCommitInterval
-// and when the drag ends, so a drag does not rewrite the file on every frame. Left / Right on the focused row move it
-// by `step`.
-void draw_slider(int idx, const Setting& s, const Value& v) {
+// The slider: while it is dragged the value is held in `g.pending` and written every kSliderCommitInterval and when
+// the drag ends, so a drag does not rewrite the file on every frame. Left / Right on the focused row move it by `step`.
+void draw_slider(int idx, const Setting& s, const Value& v, const RowFrame& r) {
+    const float u = g.u;
     const Slider& sl = s.slider;
     const NumberFormat fmt = number_format(sl.format);
     double value = g.pending.setting == idx ? g.pending.value : (v.known ? v.number : sl.min);
@@ -717,14 +784,28 @@ void draw_slider(int idx, const Setting& s, const Value& v) {
         g.pending.setting = idx;
         g.pending.value = value;
     }
-    float shown = static_cast<float>(value);
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
-    if (ImGui::SliderFloat("##slider", &shown, static_cast<float>(sl.min), static_cast<float>(sl.max), fmt.imgui.c_str(),
-                           ImGuiSliderFlags_AlwaysClamp)) {
+    const float x0 = r.x1 - th::tok::slider_w * u;
+    const ImVec2 track(x0, r.top + r.h * 0.5f);
+    const ImVec2 hmin(x0 - 8.0f * u, track.y - 14.0f * u), hmax(x0 + th::tok::slider_track * u + 8.0f * u, track.y + 14.0f * u);
+    bool hot = false, held = false;
+    hit("##slider", hmin, hmax, &hot, &held);
+    if (held && r.enabled) {
+        const double t = std::clamp((ImGui::GetIO().MousePos.x - x0) / (th::tok::slider_track * u), 0.0f, 1.0f);
+        const double raw = sl.min + t * (sl.max - sl.min);
+        const double snapped = sl.min + std::round((raw - sl.min) / sl.step) * sl.step;
+        value = round_to(std::clamp(snapped, sl.min, sl.max), fmt.decimals);
         g.pending.setting = idx;
-        g.pending.value = round_to(static_cast<double>(shown), fmt.decimals);
+        g.pending.value = value;
     }
-    if (g.pending.setting == idx && (!ImGui::IsItemActive() || ImGui::GetTime() - g.pending.committed_at > kSliderCommitInterval)) {
+    th::slider(dl(), track, static_cast<float>((value - sl.min) / (sl.max - sl.min)), (hot || held) && r.enabled, r.focus, r.enabled, u);
+    char shown[64];
+    if (sl.percent)
+        std::snprintf(shown, sizeof(shown), "%.0f%%", value * 100.0);
+    else
+        std::snprintf(shown, sizeof(shown), fmt.imgui.c_str(), value);
+    th::text(dl(), th::regular(), th::tok::font_control * u, ImVec2(x0 + (th::tok::slider_track + 14.0f) * u, track.y - th::tok::font_control * u * 0.5f - 0.5f * u),
+             text_color(r.enabled), shown);
+    if (g.pending.setting == idx && (!held || ImGui::GetTime() - g.pending.committed_at > kSliderCommitInterval)) {
         write_number(s, g.pending.value);
         g.pending = Pending{};
         g.pending.committed_at = ImGui::GetTime();
@@ -733,27 +814,46 @@ void draw_slider(int idx, const Setting& s, const Value& v) {
 
 // A text field: the mouse and keyboard edit it (Enter or leaving the field writes); with a pad it is read-only. Enter
 // on the focused row goes into the field.
-void draw_text(int idx, const Setting& s, const Value& v) {
+void draw_text(int idx, const Setting& s, const Value& v, const RowFrame& r) {
+    const float u = g.u;
     const bool pad = g.pad_first;  // with a pad the field is read-only: there is no keyboard to type on
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 20.0f);
+    const float w = 320.0f * u, h = th::tok::control_h * u;
+    ImGui::SetCursorScreenPos(ImVec2(r.x1 - w, row_mid(r, h)));
     ImGui::PushID(idx);
-    if (ImGui::GetActiveID() != ImGui::GetID("##text")) {  // not being edited: show what the file says
-        std::snprintf(g.text_buf, sizeof(g.text_buf), "%s", v.text.c_str());
-    }
+    ImGui::PushFont(th::regular(), th::tok::font_control * u);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(th::tok::space_lg * u, (h - th::tok::font_control * u) * 0.5f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, th::tok::radius_sm * u);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, std::max(1.0f, u));
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, th::vec4(th::palette().surface_raised));
+    ImGui::PushStyleColor(ImGuiCol_Border, th::vec4(th::palette().border));
+    ImGui::PushStyleColor(ImGuiCol_Text, th::vec4(th::palette().text));
+    ImGui::SetNextItemWidth(w);
+    if (ImGui::GetActiveID() != ImGui::GetID("##text")) std::snprintf(g.text_buf, sizeof(g.text_buf), "%s", v.text.c_str());
     if (take_activate() && !pad) ImGui::SetKeyboardFocusHere();
     ImGuiInputTextFlags flags = ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll;
     if (pad) flags |= ImGuiInputTextFlags_ReadOnly;
     bool commit = ImGui::InputText("##text", g.text_buf, sizeof(g.text_buf), flags);
     commit = ImGui::IsItemDeactivatedAfterEdit() || commit;
+    const ImVec2 rmin = ImGui::GetItemRectMin(), rmax = ImGui::GetItemRectMax();
+    ImGui::PopStyleColor(3);
+    ImGui::PopStyleVar(3);
+    ImGui::PopFont();
     ImGui::PopID();
+    if (r.focus) th::focus_ring(dl(), rmin, rmax, th::tok::radius_sm * u, u);
     if (commit && !pad && v.text != g.text_buf) write_text(s, g.text_buf);
 }
 
-void draw_choices(const Setting& s, const Value& v) {
+bool is_off_label(std::string t) {
+    std::transform(t.begin(), t.end(), t.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return t == "off" || t == "no" || t == "disabled" || t == "false";
+}
+
+void draw_choices(int idx, const Setting& s, const Value& v, const RowFrame& r) {
+    const std::string key = "choice" + std::to_string(idx);
     if (s.dynamic) {
         // [empty_label] + the host's list; a stored name that is not listed stays at the end and changes nothing.
-        const std::vector<std::string>& listed = dynamic_items(s.dynamic->list);
-        std::vector<std::string> items{s.dynamic->empty_label};
+        const std::vector<std::string> listed = dynamic_items(s.dynamic->list);
+        std::vector<std::string> items{empty_label_of(s)};
         items.insert(items.end(), listed.begin(), listed.end());
         int index = 0;
         if (!v.dynamic.empty()) {
@@ -761,69 +861,177 @@ void draw_choices(const Setting& s, const Value& v) {
             if (it != listed.end()) {
                 index = static_cast<int>(it - listed.begin()) + 1;
             } else {
-                items.push_back(v.dynamic + kText::unavailable);
+                items.push_back(v.dynamic + tr(Id::unavailable));
                 index = static_cast<int>(items.size()) - 1;
             }
         }
-        const int before = index;
-        if (arrow_choice("##dynamic", index, items) && index != before) {
-            if (index == 0)
-                write_dynamic(s, "");
-            else if (static_cast<size_t>(index) <= listed.size())
-                write_dynamic(s, listed[static_cast<size_t>(index) - 1]);
-        }
+        ctl_dropdown(r, key, items, index, [idx, listed, index](int pick) {
+            if (pick == index) return;
+            if (pick == 0)
+                write_dynamic(setting(idx), "");
+            else if (static_cast<size_t>(pick) <= listed.size())
+                write_dynamic(setting(idx), listed[static_cast<size_t>(pick) - 1]);
+        });
         return;
     }
     if (s.choices.empty()) return;
-    std::vector<std::string> labels;
-    for (const Choice& c : s.choices) labels.push_back(c.label);
-    int index = v.choice;
-    bool changed = false;
-    if (s.style == ChoiceStyle::Dropdown) {
-        changed = arrow_choice("##choice", index, labels);
-    } else {
-        bool flip = false;
-        if (s.style == ChoiceStyle::Toggle && labels.size() == 2) {
-            std::string first = labels[0];
-            std::transform(first.begin(), first.end(), first.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-            flip = first == "off" || first == "no" || first == "disabled" || first == "false";
-        }
-        changed = segmented("##choice", index, labels, flip);
+    if (s.style == ChoiceStyle::Toggle && s.choices.size() == 2) {
+        // Which of the two choices is "on": the one that does not read as off (a Windowed / Full screen pair: the second).
+        const int on_index = is_off_label(s.choices[0].label) ? 1 : is_off_label(s.choices[1].label) ? 0 : 1;
+        bool on = v.choice == on_index;
+        if (ctl_toggle(r, key.c_str(), on)) write_choice(s, on ? on_index : 1 - on_index);
+        return;
     }
-    if (changed && index != v.choice) write_choice(s, index);
+    std::vector<std::string> labels;
+    for (size_t i = 0; i < s.choices.size(); ++i) labels.push_back(choice_label(s, i));
+    ctl_dropdown(r, key, labels, v.choice, [idx, current = v.choice](int pick) {
+        if (pick != current) write_choice(setting(idx), pick);
+    });
 }
 
 void draw_setting(int idx) {
     const Setting& s = setting(idx);
     const Value& v = g.values[static_cast<size_t>(idx)];
     const bool on = g.enabled[static_cast<size_t>(idx)] != 0;
+    const float u = g.u;
     ImGui::PushID(idx);
-    if (!on) ImGui::BeginDisabled();
     switch (s.kind) {
-        case ControlKind::Choices:
-            row_label(s.label, s.help, on);
-            draw_choices(s, v);
+        case ControlKind::Choices: {
+            const bool toggle = !s.dynamic && s.style == ChoiceStyle::Toggle && s.choices.size() == 2;
+            RowFrame r = row_begin(label_of(s), help_of(s), on, toggle ? th::tok::toggle_w * u : 240.0f * u);
+            draw_choices(idx, s, v, r);
+            row_end(r);
             break;
-        case ControlKind::Slider:
-            row_label(s.label, s.help, on);
-            draw_slider(idx, s, v);
+        }
+        case ControlKind::Slider: {
+            RowFrame r = row_begin(label_of(s), help_of(s), on, th::tok::slider_w * u);
+            draw_slider(idx, s, v, r);
+            row_end(r);
             break;
-        case ControlKind::Text:
-            row_label(s.label, s.help, on);
-            draw_text(idx, s, v);
+        }
+        case ControlKind::Text: {
+            RowFrame r = row_begin(label_of(s), help_of(s), on, 320.0f * u);
+            draw_text(idx, s, v, r);
+            row_end(r);
             break;
+        }
         case ControlKind::Bindings:
             draw_bindings(idx, s, on);
             break;
     }
-    if (!on) ImGui::EndDisabled();
     ImGui::PopID();
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Rows the host fills
+// ---------------------------------------------------------------------------------------------------------------
+void draw_host_row(const std::string& page, const HostRow& row) {
+    const float u = g.u;
+    const bool on = row.enabled;
+    ImGui::PushID(row.id.c_str());
+    const std::string key = page + ":" + row.id;
+    HostCache& cache = g.host_cache[page];
+    auto event = [&](int value) {
+        if (g.host) g.host->row_event(page, row.id, value);
+        cache.dirty = true;
+    };
+    switch (row.kind) {
+        case HostRow::Kind::Info: {
+            const float size = th::tok::font_control * u;
+            const float w = std::min(th::text_width(th::regular(), size, row.value.c_str()), 420.0f * u);
+            RowFrame r = row_begin(row.label, row.help, on, w, false);
+            const std::string shown = th::fit(th::regular(), size, row.value.c_str(), w);
+            th::text(dl(), th::regular(), size, ImVec2(r.x1 - w, r.top + (r.h - size) * 0.5f - 0.5f * u), muted_color(on), shown.c_str());
+            row_end(r);
+            break;
+        }
+        case HostRow::Kind::Buttons: {
+            float total = 0.0f;
+            for (const std::string& b : row.buttons) total += th::button_width(b.c_str(), u) + th::tok::space_sm * u;
+            const float size = th::tok::font_caption * u;
+            const float value_w = row.value.empty() ? 0.0f : th::text_width(th::regular(), size, row.value.c_str()) + 16.0f * u;
+            RowFrame r = row_begin(row.label, row.help, on, total - th::tok::space_sm * u + value_w);
+            const bool here = row_focused();
+            int dir = 0;
+            const int count = static_cast<int>(row.buttons.size());
+            if (here && take_adjust(dir) && count > 0) g.nav_col = std::clamp(g.nav_col + dir, 0, count - 1);
+            const bool act = here && take_activate();
+            float right = r.x1;
+            for (int b = count - 1; b >= 0; --b) {
+                const std::string bkey = key + ":" + std::to_string(b);
+                const bool is_armed = row.confirm && armed(bkey);
+                const std::string label = is_armed ? tr(Id::click_again) : row.buttons[static_cast<size_t>(b)];
+                const th::ButtonStyle style = is_armed || row.danger ? th::ButtonStyle::Danger : th::ButtonStyle::Secondary;
+                float w = 0.0f;
+                const bool clicked = ctl_button(r, bkey.c_str(), label.c_str(), right, style, r.focus && g.nav_col == b, on, &w);
+                right -= w + th::tok::space_sm * u;
+                if (clicked || (act && g.nav_col == b)) {
+                    if (!row.confirm || confirm_click(bkey)) event(b);
+                }
+            }
+            if (!row.value.empty())
+                th::text(dl(), th::regular(), size, ImVec2(right - value_w + 8.0f * u, r.top + (r.h - size) * 0.5f), muted_color(on), row.value.c_str());
+            row_end(r);
+            break;
+        }
+        case HostRow::Kind::Toggle: {
+            RowFrame r = row_begin(row.label, row.help, on, th::tok::toggle_w * u);
+            bool state = row.on;
+            if (ctl_toggle(r, key.c_str(), state)) event(state ? 1 : 0);
+            row_end(r);
+            break;
+        }
+        case HostRow::Kind::Choice: {
+            RowFrame r = row_begin(row.label, row.help, on, 240.0f * u);
+            ctl_dropdown(r, key, row.items, row.index, [event, current = row.index](int pick) {
+                if (pick != current) event(pick);
+            });
+            row_end(r);
+            break;
+        }
+    }
+    ImGui::PopID();
+}
+
+void draw_host_sections(const std::string& page) {
+    for (const HostSection& section : host_sections(page)) {
+        if (section.rows.empty()) {
+            if (!section.title.empty()) {
+                if (g_card.sections > 0) g_card.y_page += 18.0f * g.u;
+                th::text(dl(), th::semibold(), th::tok::font_control * g.u, ImVec2(g_card.x0, g_card.y_page), text_color(), section.title.c_str());
+                g_card.y_page += 18.0f * g.u;
+                ++g_card.sections;
+            }
+            if (!section.note.empty()) section_note(section.note);
+            continue;
+        }
+        section_begin(section.title);
+        for (const HostRow& row : section.rows) draw_host_row(page, row);
+        section_end();
+        if (!section.note.empty()) section_note(section.note);
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Pages
 // ---------------------------------------------------------------------------------------------------------------
-void page_settings(Page& page) {
+// A line of plain text in a card.
+void row_text(const std::string& text, bool muted = false) {
+    const float u = g.u;
+    const float size = th::tok::font_control * u, wrap = g_card.x1 - g_card.x0 - 2.0f * th::tok::space_lg * u;
+    const float h = th::wrapped_height(th::regular(), size, text.c_str(), wrap);
+    RowFrame r;
+    r.x0 = g_card.x0 + th::tok::space_lg * u;
+    r.x1 = g_card.x1 - th::tok::space_lg * u;
+    r.top = g_card.y;
+    r.h = h + 20.0f * u;
+    if (g_card.rows > 0) th::divider(dl(), r.x0, r.x1, r.top, u);
+    th::text_wrapped(dl(), th::regular(), size, ImVec2(r.x0, r.top + 10.0f * u), muted ? muted_color() : text_color(), text.c_str(), wrap);
+    g_row = RowState{};
+    row_end(r);
+}
+
+void page_settings(const Page& page) {
     // A pad is connected: its bindings come before the keyboard's (the Bindings settings swap places among themselves).
     std::vector<int> order = page.settings;
     if (g.pad_first) {
@@ -841,82 +1049,70 @@ void page_settings(Page& page) {
         std::stable_partition(bindings.begin(), bindings.end(), is_pad);
         for (size_t k = 0; k < slots.size(); ++k) order[slots[k]] = bindings[k];
     }
+    // A section is a run of settings of the same group; bindings are always a section of their own.
     std::string group;
+    bool open = false, prev_bindings = false;
     for (const int idx : order) {
         const Setting& s = setting(idx);
-        if (!s.group.empty() && s.group != group) group_heading(s.group);
-        group = s.group;
+        const bool bindings = s.kind == ControlKind::Bindings;
+        if (!open || group_of(s) != group || bindings || prev_bindings) {
+            if (open) section_end();
+            section_begin(!group_of(s).empty() ? group_of(s) : (bindings ? label_of(s) : std::string()));
+            open = true;
+            group = group_of(s);
+        }
+        prev_bindings = bindings;
         draw_setting(idx);
     }
+    if (open) section_end();
 }
 
-void page_help() {
-    if (g.scroll_delta != 0) ImGui::SetScrollY(ImGui::GetScrollY() + static_cast<float>(g.scroll_delta) * ImGui::GetFontSize() * 3.0f);
-    for (const char* line : {kText::help_open, kText::help_nav, kText::help_close, kText::help_pages}) {
-        ImGui::Bullet();
-        ImGui::TextWrapped("%s", line);
-    }
-    ImGui::Spacing();
-    ImGui::TextWrapped("%s", kText::help_saved);
-    ImGui::Spacing();
+void help_keys() {
+    section_begin(tr(Id::keys_section));
+    row_text(tr(Id::help_open));
+    row_text(tr(Id::help_nav));
+    section_end();
+}
+
+void help_files() {
+    section_begin(tr(Id::files_section));
     if (g.help_files.empty()) {
-        ImGui::TextDisabled("%s", kText::help_no_files);
-        return;
-    }
-    ImGui::TextWrapped("%s", kText::help_files);
-    for (const std::string& path : g.help_files) {
-        ImGui::Bullet();
-        ImGui::TextWrapped("%s", path.c_str());
-    }
-}
-
-void page_quit() {
-    ImGui::TextWrapped("%s", kText::quit_note);
-    ImGui::Spacing();
-    row_label(kText::quit_row);
-    if (confirm_button(-1, kText::quit_button, kText::quit_confirm, ImGui::GetFontSize() * 12.0f)) {
-        if (g.host) g.host->quit();
-        g.quit = true;
-    }
-}
-
-// The keys that move the focus are taken for the overlay (the toolkit's own navigation would move through every widget,
-// the arrow buttons included): Up / Down go from row to row, Left / Right change the value, A / Enter / Space act.
-// Pad: D-pad or left stick, A. They repeat while held. While a text field is edited the keys are its own.
-void read_nav_input() {
-    g.nav_adjust = 0;
-    g.nav_activate = false;
-    g.scroll_delta = 0;
-    if (g.cap.active || g.pad_hold || ImGui::GetIO().WantTextInput) return;  // the next key or button belongs to the capture / the field; or to a pad button still held
-    constexpr ImGuiKey kKeys[] = {ImGuiKey_UpArrow,        ImGuiKey_DownArrow,        ImGuiKey_LeftArrow,        ImGuiKey_RightArrow,
-                                  ImGuiKey_Enter,          ImGuiKey_KeypadEnter,      ImGuiKey_Space,            ImGuiKey_GamepadDpadUp,
-                                  ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickUp,
-                                  ImGuiKey_GamepadLStickDown, ImGuiKey_GamepadLStickLeft, ImGuiKey_GamepadLStickRight, ImGuiKey_GamepadFaceDown};
-    for (const ImGuiKey k : kKeys) ImGui::SetKeyOwner(k, kNavOwner, ImGuiInputFlags_LockThisFrame);
-    auto repeat = [](ImGuiKey k) { return ImGui::IsKeyPressed(k, ImGuiInputFlags_Repeat, kNavOwner); };
-    auto once = [](ImGuiKey k) { return ImGui::IsKeyPressed(k, ImGuiInputFlags_None, kNavOwner); };
-    const bool up = repeat(ImGuiKey_UpArrow) || repeat(ImGuiKey_GamepadDpadUp) || repeat(ImGuiKey_GamepadLStickUp);
-    const bool down = repeat(ImGuiKey_DownArrow) || repeat(ImGuiKey_GamepadDpadDown) || repeat(ImGuiKey_GamepadLStickDown);
-    const bool left = repeat(ImGuiKey_LeftArrow) || repeat(ImGuiKey_GamepadDpadLeft) || repeat(ImGuiKey_GamepadLStickLeft);
-    const bool right = repeat(ImGuiKey_RightArrow) || repeat(ImGuiKey_GamepadDpadRight) || repeat(ImGuiKey_GamepadLStickRight);
-    const int rows = g.row_count_prev;
-    if (rows > 0) {
-        if (up != down) {
-            g.nav_row = (g.nav_row + rows + (down ? 1 : -1)) % rows;  // past the last row comes the first
-            g.scroll_pending = true;
-        }
+        row_text(tr(Id::no_files), true);
     } else {
-        g.scroll_delta = (down ? 1 : 0) - (up ? 1 : 0);  // a page without rows scrolls
+        for (const std::string& path : g.help_files) row_text(path, true);
     }
-    if (left != right) g.nav_adjust = right ? 1 : -1;
-    g.nav_activate = once(ImGuiKey_Enter) || once(ImGuiKey_KeypadEnter) || once(ImGuiKey_Space) || once(ImGuiKey_GamepadFaceDown);
+    section_end();
+    section_note(tr(Id::files_note));
 }
 
+// Restart and Quit as pages, so that LB / RB and the pad reach them: one row whose button opens the dialog.
+void page_confirm(Modal modal) {
+    const bool restart = modal == Modal::Restart;
+    const float u = g.u;
+    section_begin("");
+    const char* label = tr(restart ? Id::restart : Id::quit);
+    RowFrame r = row_begin(tr(restart ? Id::restart_title : Id::quit_title), tr(restart ? Id::restart_body : Id::quit_body), true,
+                           th::button_width(label, u));
+    if (ctl_button(r, "##confirm", label, r.x1, restart ? th::ButtonStyle::Primary : th::ButtonStyle::Danger, r.focus, true) || take_activate()) {
+        g.modal = modal;
+        g.modal_focus = 0;
+        g.modal_opened_frame = ImGui::GetFrameCount();
+    }
+    row_end(r);
+    section_end();
+}
+
+std::string page_title(const Page& p) {
+    if (p.kind == Page::Restart) return tr(Id::restart);
+    if (p.kind == Page::Quit) return tr(Id::quit);
+    return tr(p.def->title);
+}
+
+// A page of nothing but what is not there: the settings and the host's sections of this page, in this order.
 void draw_page(int index) {
     Page& page = g.pages[static_cast<size_t>(index)];
-    g_row.open = false;
+    g_row = RowState{};
     g.row_counter = 0;
-    g.help_now.clear();
     if (g.nav_page != index) {  // a new page starts on its first row
         g.nav_page = index;
         g.nav_row = 0;
@@ -924,25 +1120,134 @@ void draw_page(int index) {
     }
     struct Closer {
         ~Closer() {
-            row_close();
             g.row_count_prev = g.row_counter;
             g.nav_adjust = 0;  // what no row took is dropped
             g.nav_activate = false;
             g.scroll_pending = false;
-            g.scroll_delta = 0;
-            g.help_prev = g.help_now;
         }
     } closer;
-    switch (page.kind) {
-        case Page::Settings: page_settings(page); break;
-        case Page::Help: page_help(); break;
-        case Page::Quit: page_quit(); break;
+    if (page.kind != Page::Normal) {
+        page_confirm(page.kind == Page::Restart ? Modal::Restart : Modal::Quit);
+        return;
     }
+    const std::string id = page.def->id;
+    if (id == "help") help_keys();
+    page_settings(page);
+    draw_host_sections(id);
+    if (id == "help") help_files();
+    if (g_card.sections == 0) section_note(tr(Id::nothing_here));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Input
+// ---------------------------------------------------------------------------------------------------------------
+// The keys that move the focus are taken for the overlay: Up / Down go from row to row, Left / Right change the value,
+// A / Enter / Space act. Pad: D-pad or left stick, A, B to go back. They repeat while held. While a text field is
+// edited the keys are its own.
+void read_input() {
+    g.in = Input{};
+    g.nav_adjust = 0;
+    g.nav_activate = false;
+    g.scroll_delta = 0;
+    if (g.cap.active || g.pad_hold || ImGui::GetIO().WantTextInput) return;  // the next key or button belongs to the capture / the field; or to a pad button still held
+    constexpr ImGuiKey kKeys[] = {ImGuiKey_UpArrow,        ImGuiKey_DownArrow,         ImGuiKey_LeftArrow,         ImGuiKey_RightArrow,
+                                  ImGuiKey_Enter,          ImGuiKey_KeypadEnter,       ImGuiKey_Space,             ImGuiKey_GamepadDpadUp,
+                                  ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadDpadLeft,  ImGuiKey_GamepadDpadRight,  ImGuiKey_GamepadLStickUp,
+                                  ImGuiKey_GamepadLStickDown, ImGuiKey_GamepadLStickLeft, ImGuiKey_GamepadLStickRight, ImGuiKey_GamepadFaceDown};
+    for (const ImGuiKey k : kKeys) ImGui::SetKeyOwner(k, kNavOwner, ImGuiInputFlags_LockThisFrame);
+    auto repeat = [](ImGuiKey k) { return ImGui::IsKeyPressed(k, ImGuiInputFlags_Repeat, kNavOwner); };
+    auto once = [](ImGuiKey k) { return ImGui::IsKeyPressed(k, ImGuiInputFlags_None, kNavOwner); };
+    g.in.up = repeat(ImGuiKey_UpArrow) || repeat(ImGuiKey_GamepadDpadUp) || repeat(ImGuiKey_GamepadLStickUp);
+    g.in.down = repeat(ImGuiKey_DownArrow) || repeat(ImGuiKey_GamepadDpadDown) || repeat(ImGuiKey_GamepadLStickDown);
+    g.in.left = repeat(ImGuiKey_LeftArrow) || repeat(ImGuiKey_GamepadDpadLeft) || repeat(ImGuiKey_GamepadLStickLeft);
+    g.in.right = repeat(ImGuiKey_RightArrow) || repeat(ImGuiKey_GamepadDpadRight) || repeat(ImGuiKey_GamepadLStickRight);
+    g.in.activate = once(ImGuiKey_Enter) || once(ImGuiKey_KeypadEnter) || once(ImGuiKey_Space) || once(ImGuiKey_GamepadFaceDown);
+    g.in.back = ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false);
+    if (g.in.up || g.in.down || g.in.left || g.in.right || g.in.activate) g.nav_visible = true;
+}
+
+// Distributes the frame's input: the dialog and the menu first (they are modal), else the page's rows.
+void route_input() {
+    const Input& in = g.in;
+    if (g.modal != Modal::None) {
+        if (in.left != in.right) g.modal_focus = in.right ? 1 : 0;
+        return;
+    }
+    if (g.menu.open) {
+        const int count = static_cast<int>(g.menu.items.size());
+        if (count > 0 && in.up != in.down) g.menu.hot = (g.menu.hot + count + (in.down ? 1 : -1)) % count;
+        return;
+    }
+    const int rows = g.row_count_prev;
+    if (rows > 0) {
+        if (in.up != in.down) {
+            g.nav_row = (g.nav_row + rows + (in.down ? 1 : -1)) % rows;  // past the last row comes the first
+            g.nav_col = 0;
+            g.scroll_pending = true;
+        }
+    } else {
+        g.scroll_delta = (in.down ? 1 : 0) - (in.up ? 1 : 0);  // a page without rows scrolls
+    }
+    if (in.left != in.right) g.nav_adjust = in.right ? 1 : -1;
+    g.nav_activate = in.activate;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Frame
 // ---------------------------------------------------------------------------------------------------------------
+void close_menu() { g.menu.open = false; }
+
+void select_page(int index) {
+    if (index < 0 || index >= static_cast<int>(g.pages.size()) || index == g.page) return;
+    g.page = index;
+    close_menu();
+    if (g.cap.active) cancel_capture();
+    flush_pending();
+    g.nav_row = 0;
+    g.nav_col = 0;
+    g.nav_page = -1;
+}
+
+void set_visible_impl(bool visible);
+
+// The pages that exist: those with a setting of the manifest or a host that fills them, the Help page, Restart (when
+// the program can) and Quit.
+void build_pages() {
+    std::string current;
+    if (g.page >= 0 && g.page < static_cast<int>(g.pages.size())) {
+        const Page& p = g.pages[static_cast<size_t>(g.page)];
+        current = p.kind == Page::Restart ? "#restart" : p.kind == Page::Quit ? "#quit" : p.def->id;
+    }
+    const Manifest& m = g.instance->manifest();
+    const std::vector<std::string> from_host = g.host ? g.host->pages() : std::vector<std::string>{};
+    g.pages.clear();
+    for (const PageDef& def : kPageDefs) {
+        Page page;
+        page.def = &def;
+        for (size_t i = 0; i < m.settings.size(); ++i) {
+            const Setting& s = m.settings[i];
+            if (s.config != "args" && page_of(s) == def.id) page.settings.push_back(static_cast<int>(i));
+        }
+        const bool hosted = std::find(from_host.begin(), from_host.end(), def.id) != from_host.end();
+        if (!page.settings.empty() || hosted || std::string(def.id) == "help") g.pages.push_back(std::move(page));
+    }
+    if (g.host && g.host->can_restart()) {
+        Page p;
+        p.kind = Page::Restart;
+        g.pages.push_back(std::move(p));
+    }
+    Page quit;
+    quit.kind = Page::Quit;
+    g.pages.push_back(std::move(quit));
+    // Back to the page that was shown, if it still exists.
+    g.page = 0;
+    for (size_t i = 0; i < g.pages.size(); ++i) {
+        const Page& p = g.pages[i];
+        const std::string id = p.kind == Page::Restart ? "#restart" : p.kind == Page::Quit ? "#quit" : p.def->id;
+        if (id == current) g.page = static_cast<int>(i);
+    }
+}
+
 void set_visible_impl(bool visible) {
     if (!g.inited || visible == g.visible) return;
     g.visible = visible;
@@ -957,26 +1262,207 @@ void set_visible_impl(bool visible) {
         g.just_opened = true;
         g.nav_row = 0;
         g.nav_col = 0;
+        g.nav_page = -1;
+        g.nav_visible = true;
         g.lists.clear();
         g.lists_at = ImGui::GetTime();
+        g.host_cache.clear();
         g.pad_first = g.host && !g.host->list("gamepads").empty();  // a pad is plugged in: its bindings come first
         g.error.clear();
+        g.modal = Modal::None;
+        g.menu.open = false;
+        build_pages();
     } else {
         cancel_capture();
         flush_pending();
         g.armed_until = 0.0;
+        g.menu.open = false;
+        g.modal = Modal::None;
         if (!g.cursor_was_visible) SDL_HideCursor();
+    }
+}
+
+struct Geometry {
+    ImVec2 panel_min, panel_max;
+    ImVec2 side_min;     // the first nav item's column
+    ImVec2 scroll_min, scroll_max;
+    float content_x = 0, content_w = 0;
+};
+
+Geometry geometry(ImVec2 display) {
+    const float u = g.u;
+    Geometry geo;
+    const float w = th::tok::panel_w * u, h = th::tok::panel_h * u;
+    geo.panel_min = ImVec2(std::floor((display.x - w) * 0.5f), std::floor((display.y - h) * 0.5f));
+    geo.panel_max = ImVec2(geo.panel_min.x + w, geo.panel_min.y + h);
+    geo.content_x = geo.panel_min.x + (th::tok::sidebar_w + th::tok::space_3xl) * u;
+    geo.content_w = (th::tok::panel_w - th::tok::sidebar_w - 2.0f * th::tok::space_3xl) * u;
+    geo.scroll_min = ImVec2(geo.content_x, geo.panel_min.y + 80.0f * u);
+    geo.scroll_max = ImVec2(geo.content_x + geo.content_w, geo.panel_min.y + 848.0f * u);
+    return geo;
+}
+
+// The navigation on the left: the title, the groups with their pages, Restart and Quit at the foot.
+void draw_sidebar(const Geometry& geo) {
+    const float u = g.u;
+    const float x = geo.panel_min.x + 20.0f * u, w = (th::tok::sidebar_w - 40.0f) * u;
+    float y = geo.panel_min.y + 28.0f * u;
+    th::overline(dl(), th::semibold(), 14.0f * u, ImVec2(x, y), muted_color(), tr(Id::title), 0.6f * u);
+    y += 28.0f * u;
+    const Group order[] = {Group::Display, Group::Controls, Group::Data, Group::Extras, Group::None};
+    const Id titles[] = {Id::group_display, Id::group_controls, Id::group_data, Id::group_extras, Id::title};
+    bool first = true;
+    const float item_h = th::tok::nav_item_h * u;
+    for (size_t gi = 0; gi < 5; ++gi) {
+        bool any = false;
+        for (const Page& p : g.pages) any = any || (p.kind == Page::Normal && p.def->group == order[gi]);
+        if (!any) continue;
+        if (order[gi] != Group::None) {
+            if (!first) y += 8.0f * u;
+            th::overline(dl(), th::semibold(), th::tok::font_overline * u, ImVec2(x, y + 2.0f * u), muted_color(), tr(titles[gi]), 0.8f * u);
+            y += 22.0f * u;
+        } else {
+            y += 8.0f * u;
+        }
+        first = false;
+        for (size_t i = 0; i < g.pages.size(); ++i) {
+            const Page& p = g.pages[i];
+            if (p.kind != Page::Normal || p.def->group != order[gi]) continue;
+            bool hot = false;
+            const ImVec2 min(x, y), max(x + w, y + item_h);
+            const std::string id = std::string("nav:") + p.def->id;
+            if (hit(id.c_str(), min, max, &hot)) select_page(static_cast<int>(i));
+            th::nav_item(dl(), min, max, p.def->icon, tr(p.def->title), g.page == static_cast<int>(i), hot, false, false, u);
+            y += item_h + 2.0f * u;
+        }
+    }
+    // Restart and Quit, from the bottom of the panel up.
+    float by = geo.panel_max.y - 20.0f * u - item_h;
+    for (size_t k = g.pages.size(); k-- > 0;) {
+        const Page& p = g.pages[k];
+        if (p.kind == Page::Normal) continue;
+        const bool restart = p.kind == Page::Restart;
+        bool hot = false;
+        const ImVec2 min(x, by), max(x + w, by + item_h);
+        if (hit(restart ? "nav:restart" : "nav:quit", min, max, &hot)) {
+            g.modal = restart ? Modal::Restart : Modal::Quit;
+            g.modal_focus = 0;
+            g.modal_opened_frame = ImGui::GetFrameCount();
+        }
+        th::nav_item(dl(), min, max, restart ? th::Icon::Restart : th::Icon::Exit, tr(restart ? Id::restart : Id::quit),
+                     g.page == static_cast<int>(k), hot, false, !restart, u);
+        by -= item_h + 2.0f * u;
+    }
+}
+
+// The dropdown menu: drawn last, above the page; the mouse picks, Up / Down / A pick too, a click elsewhere closes it.
+void draw_menu(ImVec2 display) {
+    if (!g.menu.open) return;
+    const bool fresh = g.menu_opened_frame == ImGui::GetFrameCount();  // the click that opened it is not a click in it
+    const float u = g.u;
+    ImDrawList* fg = ImGui::GetForegroundDrawList();
+    const ImGuiIO& io = ImGui::GetIO();
+    const float item_h = 36.0f * u, pad = 6.0f * u;
+    const int count = static_cast<int>(g.menu.items.size());
+    constexpr int kMaxShown = 9;
+    const int shown = std::min(count, kMaxShown);
+    float width = g.menu.max.x - g.menu.min.x;
+    for (const std::string& item : g.menu.items) width = std::max(width, th::text_width(th::regular(), th::tok::font_control * u, item.c_str()) + 48.0f * u);
+    width = std::min(width, 520.0f * u);
+    const float height = float(shown) * item_h + 2.0f * pad;
+    float x = std::min(g.menu.min.x, display.x - width - 8.0f * u), y = g.menu.max.y + 4.0f * u;
+    if (y + height > display.y - 8.0f * u) y = g.menu.min.y - 4.0f * u - height;  // not enough room below: open upwards
+    x = std::max(x, 8.0f * u);
+    const ImVec2 min(x, y), max(x + width, y + height);
+    // Keep the highlighted option in the window of options shown; the wheel scrolls it.
+    if (g.menu.hot < g.menu.top) g.menu.top = g.menu.hot;
+    if (g.menu.hot >= g.menu.top + shown) g.menu.top = g.menu.hot - shown + 1;
+    if (io.MouseWheel != 0.0f && ImGui::IsMouseHoveringRect(min, max, false)) g.menu.top -= static_cast<int>(io.MouseWheel > 0 ? 1 : -1);
+    g.menu.top = std::clamp(g.menu.top, 0, std::max(0, count - shown));
+    th::dropdown_menu(fg, min, max, u);
+    int picked = -1;
+    for (int k = 0; k < shown; ++k) {
+        const int i = g.menu.top + k;
+        const ImVec2 omin(min.x + pad, min.y + pad + float(k) * item_h), omax(max.x - pad, omin.y + item_h);
+        const bool over = ImGui::IsMouseHoveringRect(omin, omax, false);
+        if (over && (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f)) g.menu.hot = i;
+        th::dropdown_option(fg, omin, omax, g.menu.items[static_cast<size_t>(i)].c_str(), i == g.menu.current, i == g.menu.hot, u);
+        if (over && !fresh && ImGui::IsMouseClicked(ImGuiMouseButton_Left, false)) picked = i;
+    }
+    if (g.in.activate && picked < 0 && !fresh) picked = g.menu.hot;
+    if (picked < 0 && !fresh && ImGui::IsMouseClicked(ImGuiMouseButton_Left, false) && !ImGui::IsMouseHoveringRect(min, max, false) &&
+        !ImGui::IsMouseHoveringRect(g.menu.min, g.menu.max, false))
+        g.menu.open = false;
+    if (picked >= 0) {
+        std::function<void(int)> pick = std::move(g.menu.pick);
+        g.menu.open = false;
+        if (pick) pick(picked);
+    }
+}
+
+// The confirmation dialog (Restart, Quit): a veil over the page and a box in the middle.
+void draw_dialog(ImVec2 display) {
+    if (g.modal == Modal::None) return;
+    const bool fresh = g.modal_opened_frame == ImGui::GetFrameCount();  // the click or key that opened it is not one in it
+    const float u = g.u;
+    const bool restart = g.modal == Modal::Restart;
+    ImDrawList* fg = ImGui::GetForegroundDrawList();
+    const ImGuiIO& io = ImGui::GetIO();
+    fg->AddRectFilled(ImVec2(0, 0), display, IM_COL32(0, 0, 0, 153));
+    const float w = 520.0f * u;
+    const std::string body = tr(restart ? Id::restart_body : Id::quit_body);
+    const float body_h = th::wrapped_height(th::regular(), th::tok::font_body * u, body.c_str(), w - 64.0f * u);
+    const float h = (32.0f + 48.0f + 16.0f + 30.0f + 12.0f) * u + body_h + (24.0f + 44.0f + 32.0f) * u;
+    const ImVec2 min(std::floor((display.x - w) * 0.5f), std::floor((display.y - h) * 0.5f)), max(min.x + w, min.y + h);
+    th::shadow(fg, min, max, th::tok::radius_lg * u, u);
+    fg->AddRectFilled(min, max, th::u32(th::palette().bg), th::tok::radius_lg * u);
+    fg->AddRect(min, max, th::u32(th::palette().border), th::tok::radius_lg * u, 0, std::max(1.0f, u));
+    const float x = min.x + 32.0f * u;
+    float y = min.y + 32.0f * u;
+    const ImVec2 ic(x + 24.0f * u, y + 24.0f * u);
+    fg->AddCircleFilled(ic, 24.0f * u, th::u32(restart ? th::palette().accent_selected : th::palette().danger_bg));
+    th::icon(fg, restart ? th::Icon::Restart : th::Icon::Exit, ic, 22.0f * u, th::u32(restart ? th::palette().accent : th::palette().danger));
+    y += 48.0f * u + 16.0f * u;
+    th::text(fg, th::semibold(), th::tok::font_dialog_title * u, ImVec2(x, y), text_color(), tr(restart ? Id::restart_title : Id::quit_title));
+    y += 30.0f * u + 12.0f * u;
+    th::text_wrapped(fg, th::regular(), th::tok::font_body * u, ImVec2(x, y), muted_color(), body.c_str(), w - 64.0f * u);
+    y += body_h + 24.0f * u;
+    // Buttons, right-aligned: Cancel, then the confirm button.
+    const char* labels[2] = {tr(Id::cancel), tr(restart ? Id::restart : Id::quit)};
+    const float bh = 44.0f * u;
+    float right = max.x - 32.0f * u;
+    int clicked = -1;
+    for (int b = 1; b >= 0; --b) {
+        const float bw = th::button_width(labels[b], u);
+        const ImVec2 bmin(right - bw, y), bmax(right, y + bh);
+        const bool over = ImGui::IsMouseHoveringRect(bmin, bmax, false);
+        const th::ButtonStyle style = b == 0 ? th::ButtonStyle::Secondary : (restart ? th::ButtonStyle::Primary : th::ButtonStyle::Danger);
+        th::button(fg, bmin, bmax, labels[b], style, over, g.nav_visible && g.modal_focus == b, true, u);
+        if (over && !fresh && ImGui::IsMouseClicked(ImGuiMouseButton_Left, false)) clicked = b;
+        right = bmin.x - 12.0f * u;
+    }
+    if (g.in.activate && !fresh) clicked = g.modal_focus;
+    if (clicked < 0 && !fresh && ImGui::IsMouseClicked(ImGuiMouseButton_Left, false) && !ImGui::IsMouseHoveringRect(min, max, false)) clicked = 0;
+    if (clicked < 0) return;
+    const Modal which = g.modal;
+    g.modal = Modal::None;
+    if (clicked == 1) {
+        if (which == Modal::Restart) {
+            if (g.host) g.host->restart();
+            set_visible_impl(false);
+        } else {
+            if (g.host) g.host->quit();
+            g.quit = true;
+        }
     }
 }
 
 void draw_panel() {
     const ImGuiIO& io = ImGui::GetIO();
     const ImVec2 display = io.DisplaySize;
-    const float fs = ImGui::GetFontSize();
-    const bool editing = io.WantTextInput;  // a text field is being edited: Esc and Page Up / Down are its own
+    const float u = g.u;
 
-    theme::begin_frame(display);
-    theme::draw_backdrop(ImGui::GetBackgroundDrawList(), display);
+    ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), display, IM_COL32(0, 0, 0, 128));  // the scrim
 
     if (ImGui::GetTime() - g.lists_at > kListRefresh) {
         g.lists.clear();
@@ -986,82 +1472,136 @@ void draw_panel() {
     // Capture first, so that a pad button that ended a capture this frame cannot also close the panel below.
     const bool capture_was_active = g.cap.active;
     poll_capture();
+    read_input();
+    if (g.menu.open && g.modal != Modal::None) g.menu.open = false;
 
-    // An open popup uses Esc / B to close itself; only otherwise do they close the panel.
-    const bool popup_open = ImGui::IsPopupOpen(static_cast<ImGuiID>(0), ImGuiPopupFlags_AnyPopup);
-    if (!capture_was_active && !g.cap.active && !popup_open && !editing) {
-        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)) {
-            set_visible_impl(false);
-            return;
+    const bool editing = io.WantTextInput;  // a text field is being edited: Esc and Page Up / Down are its own
+    if (!capture_was_active && !g.cap.active && !editing) {
+        if (g.in.back) {
+            if (g.modal != Modal::None) g.modal = Modal::None;
+            else if (g.menu.open) g.menu.open = false;
+            else {
+                set_visible_impl(false);
+                return;
+            }
+            g.in.back = false;
+        } else if (g.modal == Modal::None && !g.menu.open) {
+            // Page Up / Page Down and LB / RB switch pages.
+            int step = 0;
+            const int count = static_cast<int>(g.pages.size());
+            if (ImGui::IsKeyPressed(ImGuiKey_PageDown, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false)) step = 1;
+            if (ImGui::IsKeyPressed(ImGuiKey_PageUp, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false)) step = -1;
+            if (step != 0) {
+                select_page((g.page + step + count) % count);
+                g.nav_visible = true;
+            }
         }
-        // Page Up / Page Down and LB / RB switch pages.
-        int step = 0;
-        const int count = static_cast<int>(g.pages.size());
-        if (ImGui::IsKeyPressed(ImGuiKey_PageDown, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false)) step = 1;
-        if (ImGui::IsKeyPressed(ImGuiKey_PageUp, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false)) step = -1;
-        if (step != 0) g.goto_page = (g.page + step + count) % count;
     }
+    route_input();
 
-    read_nav_input();
-    const theme::Layout layout = theme::layout(display, fs);
-    ImGui::SetNextWindowPos(layout.pos, ImGuiCond_Always);
-    ImGui::SetNextWindowSize(layout.size, ImGuiCond_Always);
+    const Geometry geo = geometry(display);
+    ImGui::SetNextWindowPos(ImVec2(0, 0));
+    ImGui::SetNextWindowSize(display);
     if (g.just_opened) {
         ImGui::SetNextWindowFocus();
         g.just_opened = false;
     }
-    const ImGuiWindowFlags window_flags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
-                                          ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoBackground;
-    if (ImGui::Begin(kText::title, nullptr, window_flags)) {
-        // The panel's frame and title are drawn first, so the widgets go over them; the clip is lifted for the ornaments
-        // that sit on the frame's corners.
-        const ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
-        const ImVec2 wmax(wp.x + ws.x, wp.y + ws.y);
-        const float unit = fs / 17.0f;
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        dl->PushClipRectFullScreen();
-        theme::draw_panel_frame(dl, wp, wmax, unit);
-        const float below = theme::draw_title(dl, wp, wmax, kText::title, unit);
-        char hints[256];
-        std::snprintf(hints, sizeof(hints), "Enter / %s  Select        Esc / %s  Close        PgUp PgDn / %s %s  Page",
-                      pad_display_name("A", g.glyphs).c_str(), pad_display_name("B", g.glyphs).c_str(),
-                      pad_display_name("LB", g.glyphs).c_str(), pad_display_name("RB", g.glyphs).c_str());
-        // The help of the focused setting replaces the hints.
-        theme::draw_footer(dl, wp, wmax, g.help_prev.empty() ? hints : g.help_prev.c_str(), unit);
-        dl->PopClipRect();
-        ImGui::SetCursorPosY(std::max(below - wp.y, ImGui::GetStyle().WindowPadding.y));
-        if (ImGui::BeginTabBar("##pages", ImGuiTabBarFlags_FittingPolicyShrink)) {
-            for (int i = 0; i < static_cast<int>(g.pages.size()); ++i) {
-                const ImGuiTabItemFlags flags = g.goto_page == i ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
-                if (!ImGui::BeginTabItem(g.pages[static_cast<size_t>(i)].name.c_str(), nullptr, flags)) continue;
-                g.page = i;
-                if (g.last_page != i) {  // the page changed: nothing half done goes with it
-                    if (g.cap.active && g.cap.page != i) cancel_capture();
-                    flush_pending();
-                    g.last_page = i;
-                }
-                const float footer = fs * 2.6f + (g.error.empty() ? 0.0f : ImGui::GetTextLineHeightWithSpacing() * 2.2f);
-                if (ImGui::BeginChild("##body", ImVec2(0.0f, -footer), ImGuiChildFlags_NavFlattened)) draw_page(i);
-                ImGui::EndChild();
-                if (!g.error.empty()) error_text(g.error);
-                ImGui::EndTabItem();
-            }
-            ImGui::EndTabBar();
+    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                                   ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoScrollWithMouse;
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    const bool begun = ImGui::Begin("##torecomp_overlay", nullptr, flags);
+    ImGui::PopStyleVar(2);
+    if (begun) {
+        const bool blocked = g.modal != Modal::None;
+        if (blocked) ImGui::BeginDisabled();
+        th::panel(dl(), geo.panel_min, geo.panel_max, u);
+        draw_sidebar(geo);
+
+        // Header: the page's title and how to close.
+        const Page& page = g.pages[static_cast<size_t>(g.page)];
+        th::text(dl(), th::semibold(), th::tok::font_page_title * u, ImVec2(geo.content_x, geo.panel_min.y + 28.0f * u), text_color(), page_title(page).c_str());
+        const float cs = th::tok::font_caption * u;
+        const float cw = th::text_width(th::regular(), cs, tr(Id::close_hint));
+        th::text(dl(), th::regular(), cs, ImVec2(geo.content_x + geo.content_w - cw, geo.panel_min.y + 43.0f * u), muted_color(), tr(Id::close_hint));
+
+        // The page: a scroll area of sections.
+        if (g.last_page != g.page) {
+            ImGui::SetNextWindowScroll(ImVec2(0.0f, 0.0f));
+            g.last_page = g.page;
         }
-        g.goto_page = -1;
+        ImGui::SetCursorScreenPos(geo.scroll_min);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+        const ImGuiWindowFlags child_flags = ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoSavedSettings;
+        const bool child = ImGui::BeginChild("##page", ImVec2(geo.content_w, geo.scroll_max.y - geo.scroll_min.y), ImGuiChildFlags_None, child_flags);
+        ImGui::PopStyleVar(2);
+        if (child) {
+            if (blocked) ImGui::BeginDisabled();
+            if (g.scroll_delta != 0 && g.row_count_prev == 0) ImGui::SetScrollY(ImGui::GetScrollY() + float(g.scroll_delta) * 48.0f * u);
+            const ImVec2 origin = ImGui::GetCursorScreenPos();
+            g_card = CardState{};
+            g_card.x0 = origin.x;
+            g_card.x1 = origin.x + geo.content_w;
+            g_card.y_page = origin.y;
+            ImGui::PushFont(th::regular(), th::tok::font_control * u);
+            draw_page(g.page);
+            ImGui::PopFont();
+            const float end_y = g_card.y_page + 24.0f * u;
+            ImGui::SetCursorScreenPos(origin);
+            ImGui::Dummy(ImVec2(geo.content_w, end_y - origin.y));
+            g.scroll_y = ImGui::GetScrollY();
+            g.scroll_max = ImGui::GetScrollMaxY();
+            if (blocked) ImGui::EndDisabled();
+        }
+        ImGui::EndChild();
+        if (blocked) ImGui::EndDisabled();
+
+        // The scrollbar, only when the page is longer than the area.
+        if (g.scroll_max > 1.0f) {
+            const float visible = geo.scroll_max.y - geo.scroll_min.y, total = visible + g.scroll_max;
+            const ImVec2 tmin(geo.scroll_max.x + 12.0f * u, geo.scroll_min.y), tmax(tmin.x + th::tok::scrollbar_w * u, geo.scroll_max.y);
+            th::scrollbar(ImGui::GetForegroundDrawList(), tmin, tmax, g.scroll_y / total, visible / total, u);
+        }
+        if (!g.error.empty()) {
+            const float eh = 40.0f * u;
+            th::note(ImGui::GetForegroundDrawList(), ImVec2(geo.scroll_min.x, geo.scroll_max.y - eh - 8.0f * u), ImVec2(geo.scroll_max.x, geo.scroll_max.y - 8.0f * u),
+                     g.error.c_str(), true, u);
+        }
     }
     ImGui::End();
+    draw_menu(display);
+    draw_dialog(display);
 }
 
+// The statistics over the game: the frame rate, and in the detailed view the frame time and the worst frames.
 void draw_stats(double fps) {
-    const float margin = ImGui::GetFontSize() * 0.5f;
-    ImGui::SetNextWindowPos(ImVec2(margin, margin));
-    ImGui::SetNextWindowBgAlpha(0.5f);
-    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
-                                   ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
-                                   ImGuiWindowFlags_NoInputs;
-    if (ImGui::Begin("##stats", nullptr, flags)) ImGui::Text("%.0f FPS", fps);
-    ImGui::End();
+    const float u = g.hud_u;
+    ImDrawList* fg = ImGui::GetForegroundDrawList();
+    char lines[3][48];
+    int count = 1;
+    std::snprintf(lines[0], sizeof(lines[0]), tr(Id::fps_fmt), fps);
+    if (g.stats_mode == 2) {
+        const size_t n = std::min(g.frames, g.frame_times.size());
+        if (n > 0) {
+            std::vector<float> sorted(g.frame_times.begin(), g.frame_times.begin() + static_cast<std::ptrdiff_t>(n));  // the ring's order does not matter here
+            float sum = 0.0f;
+            for (float t : sorted) sum += t;
+            std::sort(sorted.begin(), sorted.end());
+            const float worst = sorted[std::min(n - 1, static_cast<size_t>(float(n) * 0.99f))];
+            std::snprintf(lines[1], sizeof(lines[1]), tr(Id::frame_fmt), double(sum / float(n)) * 1000.0);
+            std::snprintf(lines[2], sizeof(lines[2]), tr(Id::low_fmt), worst > 0.0f ? double(1.0f / worst) : 0.0);
+            count = 3;
+        }
+    }
+    const float size = th::tok::font_control * u, pad = 10.0f * u, gap = 3.0f * u;
+    float w = 0.0f;
+    for (int i = 0; i < count; ++i) w = std::max(w, th::text_width(th::semibold(), size, lines[i]));
+    const ImVec2 min(8.0f * u, 8.0f * u), max(min.x + w + 2.0f * pad, min.y + float(count) * (size + gap) - gap + 2.0f * pad);
+    fg->AddRectFilled(min, max, th::u32(th::palette().bg, 0.8f), th::tok::radius_md * u);
+    fg->AddRect(min, max, th::u32(th::palette().border), th::tok::radius_md * u, 0, std::max(1.0f, u));
+    for (int i = 0; i < count; ++i)
+        th::text(fg, th::semibold(), size, ImVec2(min.x + pad, min.y + pad + float(i) * (size + gap)), i == 0 ? text_color() : muted_color(), lines[i]);
 }
 
 bool is_gamepad_event(uint32_t t) {
@@ -1090,7 +1630,7 @@ bool is_input_event(uint32_t t) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Building the pages from the manifest
+// Where the configuration files are, for the Help page
 // ---------------------------------------------------------------------------------------------------------------
 std::string substitute(std::string path, const Paths& p) {
     const std::pair<const char*, const std::string*> keys[] = {{"{data}", &p.data},           {"{install}", &p.install},
@@ -1103,33 +1643,8 @@ std::string substitute(std::string path, const Paths& p) {
     return path;
 }
 
-// The tabs of the launcher, in its order; a page exists only when it has a setting the overlay can edit (the command-line
-// ones, `in: "args"`, are the launcher's).
-void build_pages(const Manifest& m, const Paths& paths) {
-    g.pages.clear();
-    for (const char* tab : {"Display", "Graphics", "Audio", "Controls", "Saves", "Game"}) {
-        Page page;
-        page.name = tab;
-        for (size_t i = 0; i < m.settings.size(); ++i) {
-            const Setting& s = m.settings[i];
-            if (s.config == "args") continue;
-            const bool known = s.tab == "Display" || s.tab == "Graphics" || s.tab == "Audio" || s.tab == "Controls" || s.tab == "Saves";
-            if (s.tab == tab || (!known && std::string(tab) == "Game")) {
-                page.settings.push_back(static_cast<int>(i));
-            }
-        }
-        if (!page.settings.empty()) g.pages.push_back(std::move(page));
-    }
-    Page help;
-    help.kind = Page::Help;
-    help.name = kText::help_page;
-    g.pages.push_back(std::move(help));
-    Page quit;
-    quit.kind = Page::Quit;
-    quit.name = kText::quit_page;
-    g.pages.push_back(std::move(quit));
-
-    // Where the files are: the first path of each config that exists, else the first one.
+// The first path of each config that exists, else the first one.
+void find_help_files(const Manifest& m, const Paths& paths) {
     g.help_files.clear();
     for (const ConfigFile& c : m.configs) {
         std::string chosen;
@@ -1181,18 +1696,21 @@ std::unique_ptr<Overlay> Overlay::create(SDL_Window* window, const Options& opti
     if (!Manifest::parse(text.str(), manifest, error)) return nullptr;
 
     g = State();
-    build_pages(manifest, options.paths);
+    find_help_files(manifest, options.paths);
     g.instance = std::make_unique<Instance>(std::move(manifest), options.paths);
     g.host = options.host;
     g.window = window;
+    build_pages();
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;  // no .ini, no log: the overlay leaves nothing on disk
     io.LogFilename = nullptr;
-    theme::load_font(io);
-    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NoMouseCursorChange;
+    th::load_fonts(io);
+    io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
+    io.ConfigNavCursorVisibleAuto = false;
+    io.ConfigNavCursorVisibleAlways = false;
     if (!ImGui_ImplSDL3_InitForOpenGL(window, SDL_GL_GetCurrentContext())) {
         error = "ImGui's SDL3 backend did not start";
         ImGui::DestroyContext();
@@ -1207,8 +1725,6 @@ std::unique_ptr<Overlay> Overlay::create(SDL_Window* window, const Options& opti
         g = State();
         return nullptr;
     }
-    g.base_style = std::make_unique<ImGuiStyle>();
-    theme::apply(*g.base_style, kBaseFontSize);
     g.inited = true;
     refresh_cache();
     return std::unique_ptr<Overlay>(new Overlay());
@@ -1220,12 +1736,7 @@ void Overlay::set_visible(bool visible) { set_visible_impl(visible); }
 
 bool Overlay::quit_requested() const { return g.quit; }
 
-void Overlay::set_palette(const Palette& palette) {
-    theme::set_palette(palette);
-    if (!g.inited) return;
-    theme::apply(*g.base_style, kBaseFontSize);
-    g.scale = 0.0f;  // the live style is rebuilt from the base style on the next draw
-}
+void Overlay::set_palette(const Palette& palette) { theme::set_palette(palette); }
 
 Instance& Overlay::instance() { return *g.instance; }
 
@@ -1256,7 +1767,7 @@ bool Overlay::process_event(const SDL_Event& e) {
 
     if (capturing && !g.cap.pad && is_key) {
         // The key belongs to the host's capture. A release still reaches ImGui, or the key that started the capture
-        // (Enter on a focused chip) would stay down for it; a repeat of that key must not be captured.
+        // (Enter on a focused button) would stay down for it; a repeat of that key must not be captured.
         if (t == SDL_EVENT_KEY_UP) {
             ImGui_ImplSDL3_ProcessEvent(&e);
             return false;
@@ -1274,19 +1785,22 @@ void Overlay::draw(int window_w, int window_h, double game_fps) {
     // The Guide button (or a combination): polled here, so it works with the overlay closed too.
     if (g.host && g.host->take_toggle_request()) set_visible_impl(!g.visible);
     refresh_cache();
-    if (!g.visible && !g.stats_on) return;
+    if (!g.visible && g.stats_mode == 0) return;
 
-    int points_h = 0;
-    SDL_GetWindowSize(g.window, nullptr, &points_h);
-    if (points_h <= 0) points_h = window_h;
-    const float scale = std::clamp(static_cast<float>(points_h) / kReferenceHeight, 0.75f, 3.0f);
-    if (std::fabs(scale - g.scale) > 0.004f) apply_scale(scale);
+    // The panel keeps the design's proportions and follows the window's height (1x at 1080 px), never below kMinScale
+    // unless the window is too small to hold it; the player's `overlay/scale` multiplies it.
+    ImGuiIO& io = ImGui::GetIO();
+    ImVec2 display = io.DisplaySize;
+    if (display.x <= 1.0f || display.y <= 1.0f) display = ImVec2(float(window_w), float(window_h));
+    const float follow = std::max(display.y / 1080.0f, kMinScale);
+    const float fit = std::min(display.y * 0.98f / th::tok::panel_h, display.x * 0.98f / th::tok::panel_w);
+    g.u = std::min(follow * g.user_scale, fit);
+    g.hud_u = std::clamp(display.y / 1080.0f * g.user_scale, 0.6f, 3.0f);
 
     // Gamepad navigation only while the panel is open and no capture waits for a pad input; the backend must not
     // touch the mouse cursor while the overlay is closed and only draws the counter.
-    ImGuiIO& io = ImGui::GetIO();
     // The button that ends a pad capture is still down when the capture is over: ImGui would read it as a new press on
-    // the focused chip and start another capture. Navigation stays off until every pad button was released.
+    // the focused row and start another capture. Navigation stays off until every pad button was released.
     if (g.cap.active && g.cap.pad) g.pad_hold = true;
     if (g.pad_hold && !g.cap.active) {
         int count = 0;
@@ -1301,17 +1815,16 @@ void Overlay::draw(int window_w, int window_h, double game_fps) {
         if (!down) g.pad_hold = false;
     }
     const bool pad_nav = g.visible && !g.cap.active && !g.pad_hold;
-    io.ConfigFlags = pad_nav ? (io.ConfigFlags | ImGuiConfigFlags_NavEnableGamepad)
-                             : (io.ConfigFlags & ~ImGuiConfigFlags_NavEnableGamepad);
-    io.ConfigFlags = g.visible ? (io.ConfigFlags & ~ImGuiConfigFlags_NoMouseCursorChange)
-                               : (io.ConfigFlags | ImGuiConfigFlags_NoMouseCursorChange);
-    (void)window_w;
+    io.ConfigFlags = pad_nav ? (io.ConfigFlags | ImGuiConfigFlags_NavEnableGamepad) : (io.ConfigFlags & ~ImGuiConfigFlags_NavEnableGamepad);
+    io.ConfigFlags = g.visible ? (io.ConfigFlags & ~ImGuiConfigFlags_NoMouseCursorChange) : (io.ConfigFlags | ImGuiConfigFlags_NoMouseCursorChange);
 
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
+    g.frame_times[g.frames % g.frame_times.size()] = io.DeltaTime;
+    ++g.frames;
     if (g.visible) draw_panel();
-    if (g.stats_on) draw_stats(game_fps);
+    if (g.stats_mode != 0) draw_stats(game_fps);
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 }

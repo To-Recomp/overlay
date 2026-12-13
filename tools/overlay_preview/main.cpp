@@ -2,13 +2,17 @@
 // Opens a window with a flat picture and the real overlay over it, for any manifest, without a game: for looking at the
 // overlay and trying the settings (they are written to the configuration files exactly as in a game). Not run by ctest.
 //
-//   overlay_preview --manifest FILE [--data DIR] [--open] [--frames N] [--size WxH]
+//   overlay_preview --manifest FILE [--data DIR] [--open] [--demo] [--frames N] [--size WxH] [--pages K] [--screenshot FILE]
 //
 //   --manifest FILE  the game's recomplauncher.json (required)
 //   --data DIR       the instance data folder, {data} in the manifest's paths (default ./preview-data, created)
 //   --open           start with the overlay open (otherwise F1 or the gamepad's Guide button opens it)
+//   --demo           fill the pages only a runtime can (capture, memory card, quick saves, mods, cheats, help) with sample rows
 //   --frames N       close the window after N frames (default: until it is closed or Quit is chosen)
 //   --size WxH       window size in pixels (default 1280x720)
+//   --pages K        press Page Down K times once the overlay is open (to see a later page)
+//   --keys LIST      then press these keys one after the other (SDL names, comma separated: Down,Return,Right,Escape)
+//   --screenshot F   write the last frame to F as a binary PPM (P6) before closing
 //
 // The window is made here with SDL3 only; the preview's Host lists the audio devices and gamepads SDL sees and does the
 // key capture from SDL events, which is what a runtime's Host has to do too.
@@ -18,6 +22,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -75,8 +81,134 @@ const char* pad_axis_name(Uint8 axis, Sint16 value) {
     }
 }
 
+// Sample rows for the pages a runtime fills, so that the preview shows every page of the design. Nothing here does
+// anything: the rows only keep the state they are given.
 class PreviewHost : public ov::Host {
 public:
+    bool demo = false;
+
+    std::vector<std::string> pages() override {
+        if (!demo) return {};
+        return {"speed", "capture", "memory-card", "quick-saves", "mods", "cheats", "help"};
+    }
+    bool can_restart() override { return demo; }
+    void restart() override { std::printf("restart\n"); }
+
+    std::vector<ov::HostSection> sections(const std::string& page) override {
+        using Kind = ov::HostRow::Kind;
+        const auto row = [](Kind kind, std::string id, std::string label, std::string help = {}) {
+            ov::HostRow r;
+            r.kind = kind;
+            r.id = std::move(id);
+            r.label = std::move(label);
+            r.help = std::move(help);
+            return r;
+        };
+        std::vector<ov::HostSection> out;
+        if (page == "speed") {
+            ov::HostSection s{"Fast-forward and slow motion", {}, {}};
+            ov::HostRow ff = row(Kind::Choice, "ff", "Fast-forward", "Hold Tab, or click the right stick.");
+            ff.items = {"x2", "x3", "x4"};
+            ff.index = ff_;
+            ov::HostRow slow = row(Kind::Choice, "slow", "Slow motion", "Hold `, or click the left stick.");
+            slow.items = {"x0.5", "x0.25"};
+            slow.index = slow_;
+            ov::HostRow audio = row(Kind::Toggle, "audio", "Sound at other speeds");
+            audio.on = audio_;
+            s.rows = {ff, slow, audio};
+            out.push_back(std::move(s));
+        } else if (page == "capture") {
+            ov::HostSection shots{"Screenshots and video", {}, {}};
+            ov::HostRow shot = row(Kind::Buttons, "shot", "Screenshot");
+            shot.value = "F12";
+            shot.buttons = {"Take"};
+            ov::HostRow rec = row(Kind::Buttons, "rec", "Video recording");
+            rec.value = "F10";
+            rec.buttons = {recording_ ? "Stop" : "Start"};
+            shots.rows = {shot, rec};
+            out.push_back(std::move(shots));
+            ov::HostSection folders{"Folders and ffmpeg", {}, {}};
+            ov::HostRow dir = row(Kind::Info, "dir", "Screenshots folder");
+            dir.value = "~/Pictures/preview";
+            ov::HostRow ffmpeg = row(Kind::Info, "ffmpeg", "ffmpeg");
+            ffmpeg.value = "Found in the PATH";
+            folders.rows = {dir, ffmpeg};
+            out.push_back(std::move(folders));
+        } else if (page == "memory-card") {
+            ov::HostSection card{"Memory card, port A", {}, {}};
+            ov::HostRow info = row(Kind::Info, "card", "Card");
+            info.value = "Port A - formatted - 3 saves";
+            ov::HostRow import = row(Kind::Buttons, "import", "Import .gci files", "Imported at the next start.");
+            import.buttons = {"Choose..."};
+            card.rows = {info, import};
+            out.push_back(std::move(card));
+            ov::HostSection backups{"Card backups", "No file waiting in the import folder.", {}};
+            ov::HostRow keep = row(Kind::Choice, "keep", "Copies kept", "0 = off");
+            keep.items = {"0", "3", "5", "10"};
+            keep.index = keep_;
+            ov::HostRow restore = row(Kind::Buttons, "restore", "Dec 12 2026, 8:55 PM");
+            restore.buttons = {"Restore"};
+            restore.confirm = true;
+            backups.rows = {keep, restore};
+            out.push_back(std::move(backups));
+        } else if (page == "quick-saves") {
+            ov::HostSection slots{"Slots (F5 save, F7 load)", {}, {}};
+            for (int i = 1; i <= 3; ++i) {
+                ov::HostRow r = row(Kind::Buttons, "slot" + std::to_string(i), "Slot " + std::to_string(i), i == 2 ? "Dec 12 2026, 9:04 PM" : "empty");
+                r.buttons = i == 2 ? std::vector<std::string>{"Save", "Load"} : std::vector<std::string>{"Save"};
+                slots.rows.push_back(r);
+            }
+            out.push_back(std::move(slots));
+            ov::HostSection rewind{"Rewind", {}, {}};
+            ov::HostRow keep = row(Kind::Toggle, "rewind", "Keep a rewind buffer", "One state per second.");
+            keep.on = rewind_;
+            rewind.rows = {keep};
+            out.push_back(std::move(rewind));
+        } else if (page == "mods") {
+            ov::HostSection mods{"Installed mods", "Changes apply at the next start. The first mod has the highest priority.", {}};
+            for (const char* name : {"Better UI", "HD Textures", "Debug Tools"}) {
+                ov::HostRow r = row(Kind::Toggle, name, name, std::string("v1.0 - ") + (name[0] == 'B' ? "Nova" : "Workshop"));
+                r.on = mods_[name];
+                mods.rows.push_back(r);
+            }
+            out.push_back(std::move(mods));
+        } else if (page == "cheats") {
+            ov::HostSection native{"Native cheats", {}, {}};
+            ov::HostRow funds = row(Kind::Buttons, "funds", "Add funds");
+            funds.buttons = {"Apply"};
+            ov::HostRow god = row(Kind::Toggle, "god", "Invincibility");
+            god.on = god_;
+            native.rows = {funds, god};
+            out.push_back(std::move(native));
+            ov::HostSection codes{"Gecko and Action Replay codes", "No code for this game. Import the game's INI file.", {}};
+            ov::HostRow ini = row(Kind::Buttons, "ini", "Import an INI");
+            ini.buttons = {"Import"};
+            codes.rows = {ini};
+            out.push_back(std::move(codes));
+        } else if (page == "help") {
+            ov::HostSection about{"About and play time", {}, {}};
+            ov::HostRow time = row(Kind::Info, "time", "Play time");
+            time.value = "12 h 40";
+            ov::HostRow bug = row(Kind::Buttons, "bug", "Bug report", "Saves the logs and the settings in one file.");
+            bug.buttons = {"Create"};
+            about.rows = {time, bug};
+            out.push_back(std::move(about));
+        }
+        return out;
+    }
+
+    void row_event(const std::string& page, const std::string& row, int value) override {
+        std::printf("row: %s/%s = %d\n", page.c_str(), row.c_str(), value);
+        if (row == "ff") ff_ = value;
+        else if (row == "slow") slow_ = value;
+        else if (row == "audio") audio_ = value != 0;
+        else if (row == "keep") keep_ = value;
+        else if (row == "rewind") rewind_ = value != 0;
+        else if (row == "god") god_ = value != 0;
+        else if (row == "rec") recording_ = !recording_;
+        else if (page == "mods") mods_[row] = value != 0;
+    }
+
     std::vector<std::string> list(const std::string& name) override {
         std::vector<std::string> out;
         int count = 0;
@@ -143,23 +275,44 @@ public:
 private:
     bool capture_ = false, capture_pad_ = false, toggle_ = false, quit_ = false;
     std::string captured_;
+    int ff_ = 0, slow_ = 0, keep_ = 2;
+    bool audio_ = true, rewind_ = true, god_ = false, recording_ = false;
+    std::map<std::string, bool> mods_{{"Better UI", true}, {"HD Textures", false}, {"Debug Tools", false}};
 };
 
 void usage(const char* program) {
-    std::fprintf(stderr, "usage: %s --manifest FILE [--data DIR] [--open] [--frames N] [--size WxH]\n", program);
+    std::fprintf(stderr, "usage: %s --manifest FILE [--data DIR] [--open] [--demo] [--frames N] [--size WxH] [--pages K] [--screenshot FILE]\n", program);
+}
+
+// The window's pixels as a binary PPM, through the two GL calls the preview makes itself.
+void write_screenshot(const std::string& path, int w, int h) {
+    using ReadPixelsFn = void (*)(int, int, int, int, unsigned int, unsigned int, void*);
+    const auto read_pixels = reinterpret_cast<ReadPixelsFn>(SDL_GL_GetProcAddress("glReadPixels"));
+    if (!read_pixels || w <= 0 || h <= 0) return;
+    std::vector<unsigned char> rgba(size_t(w) * size_t(h) * 4);
+    read_pixels(0, 0, w, h, 0x1908u /* GL_RGBA */, 0x1401u /* GL_UNSIGNED_BYTE */, rgba.data());
+    std::ofstream out(path, std::ios::binary);
+    out << "P6\n" << w << " " << h << "\n255\n";
+    for (int y = h - 1; y >= 0; --y)  // GL's rows start at the bottom
+        for (int x = 0; x < w; ++x) out.write(reinterpret_cast<const char*>(&rgba[(size_t(y) * size_t(w) + size_t(x)) * 4]), 3);
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
     std::string manifest, data = "./preview-data";
-    bool open = false;
+    bool open = false, demo = false;
     long frames = -1;
-    int width = 1280, height = 720;
+    int width = 1280, height = 720, pages = 0;
+    std::string screenshot, keys;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--manifest") && i + 1 < argc) manifest = argv[++i];
         else if (!std::strcmp(argv[i], "--data") && i + 1 < argc) data = argv[++i];
         else if (!std::strcmp(argv[i], "--open")) open = true;
+        else if (!std::strcmp(argv[i], "--demo")) demo = true;
+        else if (!std::strcmp(argv[i], "--pages") && i + 1 < argc) pages = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--screenshot") && i + 1 < argc) screenshot = argv[++i];
+        else if (!std::strcmp(argv[i], "--keys") && i + 1 < argc) keys = argv[++i];
         else if (!std::strcmp(argv[i], "--frames") && i + 1 < argc) frames = std::atol(argv[++i]);
         else if (!std::strcmp(argv[i], "--size") && i + 1 < argc && std::sscanf(argv[i + 1], "%dx%d", &width, &height) == 2) ++i;
         else {
@@ -210,7 +363,15 @@ int main(int argc, char** argv) {
         }
     }
 
+    std::vector<std::string> pressed;  // --keys
+    for (size_t from = 0; from < keys.size();) {
+        size_t to = keys.find(',', from);
+        if (to == std::string::npos) to = keys.size();
+        if (to > from) pressed.push_back(keys.substr(from, to - from));
+        from = to + 1;
+    }
     PreviewHost host;
+    host.demo = demo;
     ov::Options options;
     options.manifest_path = manifest;
     options.paths.data = data;
@@ -243,6 +404,31 @@ int main(int argc, char** argv) {
             host.on_event(e);
         }
         if (overlay->quit_requested() || host.quit_requested()) running = false;
+        // The keys of --pages and --keys, pressed one every four frames as a player would press them.
+        const long first = 5, spacing = 4;
+        if (n >= first && (n - first) % spacing == 0) {
+            const long k = (n - first) / spacing;
+            SDL_Keycode key = SDLK_UNKNOWN;
+            if (k < pages) {
+                key = SDLK_PAGEDOWN;
+            } else if (size_t(k - pages) < pressed.size()) {
+                key = SDL_GetKeyFromName(pressed[size_t(k - pages)].c_str());
+            }
+            if (key != SDLK_UNKNOWN) {
+                SDL_Event down{};
+                down.type = SDL_EVENT_KEY_DOWN;
+                down.key.key = key;
+                down.key.scancode = SDL_GetScancodeFromKey(key, nullptr);
+                down.key.windowID = SDL_GetWindowID(window);
+                down.key.timestamp = SDL_GetTicksNS();
+                down.key.down = true;
+                SDL_PushEvent(&down);
+                SDL_Event up = down;
+                up.type = SDL_EVENT_KEY_UP;
+                up.key.down = false;
+                SDL_PushEvent(&up);
+            }
+        }
 
         int w = 0, h = 0;
         SDL_GetWindowSizeInPixels(window, &w, &h);
@@ -255,6 +441,7 @@ int main(int argc, char** argv) {
         last = now;
         if (dt > 0.0) fps = fps == 0.0 ? 1.0 / dt : fps * 0.9 + 0.1 / dt;
         overlay->draw(w, h, fps);
+        if (!screenshot.empty() && frames >= 0 && n == frames - 1) write_screenshot(screenshot, w, h);
         SDL_GL_SwapWindow(window);
     }
 

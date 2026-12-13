@@ -80,18 +80,21 @@ if(EXISTS ${TOREC_IMGUI_ROOT}/LICENSE.txt)
         "Dear ImGui's LICENSE.txt, to ship next to the binaries" FORCE)
 endif()
 
-# The overlay's font (Cabin, SIL OFL 1.1: assets/OFL.txt) is turned into a C array at configure time, so no generated
-# file is committed and no tool is needed on the build machine.
-set(TOREC_FONT_FILE ${CMAKE_CURRENT_SOURCE_DIR}/assets/Cabin.ttf)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${TOREC_FONT_FILE})
-file(READ ${TOREC_FONT_FILE} TOREC_FONT_HEX HEX)
-string(LENGTH "${TOREC_FONT_HEX}" TOREC_FONT_HEX_LENGTH)
-math(EXPR TOREC_FONT_BYTES "${TOREC_FONT_HEX_LENGTH} / 2")
-string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," TOREC_FONT_ARRAY "${TOREC_FONT_HEX}")
-file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/gen/font_data.inc @ONLY
-    CONTENT "static const unsigned char kFontData[] = {@TOREC_FONT_ARRAY@};\nstatic const unsigned long kFontSize = @TOREC_FONT_BYTES@;\n")
+# The overlay's fonts (Source Sans 3 Regular and Semibold, subset to the Latin alphabets and renamed "Overlay Sans" as its SIL OFL 1.1 asks of a modified version: assets/OFL.txt) are
+# turned into C arrays at configure time, so no generated file is committed and no tool is needed on the build machine.
+set(TOREC_FONT_INC "")
+foreach(face Regular Semibold)
+    set(TOREC_FONT_FILE ${CMAKE_CURRENT_SOURCE_DIR}/assets/OverlaySans-${face}.ttf)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${TOREC_FONT_FILE})
+    file(READ ${TOREC_FONT_FILE} TOREC_FONT_HEX HEX)
+    string(LENGTH "${TOREC_FONT_HEX}" TOREC_FONT_HEX_LENGTH)
+    math(EXPR TOREC_FONT_BYTES "${TOREC_FONT_HEX_LENGTH} / 2")
+    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," TOREC_FONT_ARRAY "${TOREC_FONT_HEX}")
+    string(APPEND TOREC_FONT_INC "static const unsigned char kFont${face}[] = {${TOREC_FONT_ARRAY}};\nstatic const unsigned long kFont${face}Size = ${TOREC_FONT_BYTES};\n")
+endforeach()
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/gen/font_data.inc "${TOREC_FONT_INC}")
 
-add_library(torecomp_overlay STATIC overlay.cpp theme.cpp)
+add_library(torecomp_overlay STATIC overlay.cpp theme.cpp strings.cpp)
 add_library(torecomp::overlay ALIAS torecomp_overlay)
 target_include_directories(torecomp_overlay
     PUBLIC ${PROJECT_SOURCE_DIR}/include
