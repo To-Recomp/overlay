@@ -229,6 +229,11 @@ std::string choice_label(const Setting& s, size_t i) {
     if (l && i < l->choices.size() && !l->choices[i].empty()) return l->choices[i];
     return s.choices[i].label;
 }
+std::string action_label(const Setting& s, size_t i) {
+    const Localized* l = localized(s);
+    if (l && i < l->actions.size() && !l->actions[i].empty()) return l->actions[i];
+    return s.bindings.actions[i].label;
+}
 std::string empty_label_of(const Setting& s) {
     const Localized* l = localized(s);
     return l && !l->empty_label.empty() ? l->empty_label : s.dynamic->empty_label;
@@ -704,7 +709,7 @@ void draw_bindings(int idx, const Setting& s, bool on) {
         if (!names.empty()) labels.push_back(tr(Id::clear));
         float total = 0.0f;
         for (const std::string& l : labels) total += th::button_width(l.c_str(), u) + th::tok::space_sm * u;
-        RowFrame r = row_begin(action.label, help, on, total - th::tok::space_sm * u, true, waiting ? th::u32(th::palette().accent) : 0);
+        RowFrame r = row_begin(action_label(s, a), help, on, total - th::tok::space_sm * u, true, waiting ? th::u32(th::palette().accent) : 0);
         const bool here = row_focused();
         int dir = 0;
         const int count = static_cast<int>(labels.size());
@@ -993,8 +998,9 @@ void draw_host_row(const std::string& page, const HostRow& row) {
     ImGui::PopID();
 }
 
-void draw_host_sections(const std::string& page) {
+void draw_host_sections(const std::string& page, bool first) {
     for (const HostSection& section : host_sections(page)) {
+        if (section.first != first) continue;
         if (section.rows.empty()) {
             if (!section.title.empty()) {
                 if (g_card.sections > 0) g_card.y_page += 18.0f * g.u;
@@ -1132,8 +1138,9 @@ void draw_page(int index) {
     }
     const std::string id = page.def->id;
     if (id == "help") help_keys();
+    draw_host_sections(id, true);
     page_settings(page);
-    draw_host_sections(id);
+    draw_host_sections(id, false);
     if (id == "help") help_files();
     if (g_card.sections == 0) section_note(tr(Id::nothing_here));
 }

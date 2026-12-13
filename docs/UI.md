@@ -86,6 +86,8 @@ The program implements `torecomp::overlay::Host` (`include/torecomp/overlay/host
 - `quit()`: the Quit dialog was confirmed. `can_restart()` / `restart()`: the Restart entry and its dialog.
 - `pages()`, `sections(page)`, `row_event(page, row, value)`: the pages only the runtime can fill, below.
 
+A host row that keeps state in a config file (the cheats that are on, a play time) writes it with `Instance::set_raw(config, "table/key", toml_value, error)` on `Overlay::instance()`: the same atomic, in-place write as a setting, for a key no setting describes. The host then re-reads the files as it does after `changed`.
+
 ### Rows the host fills
 
 `Host::pages()` lists the page ids (`speed`, `capture`, `memory-card`, `quick-saves`, `mods`, `cheats`, `help`... any id of `page_ids()`) the runtime has content for; `Host::sections(page)` returns that page's sections, shown after the manifest's settings of the same page (on Help, between the overlay's own two sections). The overlay asks again every half second and right after a `row_event`, so the rows only describe what is true now and keep no state of their own.
@@ -97,7 +99,7 @@ The program implements `torecomp::overlay::Host` (`include/torecomp/overlay/host
 | `Toggle` | a Toggle, `on` | 0 or 1 |
 | `Choice` | a Dropdown over `items`, `index` selected | the new index |
 
-`enabled = false` dims a row. A `HostSection` has a `title`, `rows` and a `note` (a paragraph under the card, or alone when there are no rows: an empty state such as "No code for this game"). Examples: quick saves are three `Buttons` rows (`Save`, `Load`) and a `Toggle` for the rewind buffer; mods are one `Toggle` per mod with the version and author in `help`; capture is a `Buttons` row per action with its key in `value`.
+`enabled = false` dims a row. A `HostSection` has a `title`, `rows`, a `note` and `first` (before the manifest's settings of the page instead of after them: the actions the player comes for, such as "Take a screenshot"). The `note` is a paragraph under the card, or alone when there are no rows: an empty state such as "No code for this game". Examples: quick saves are three `Buttons` rows (`Save`, `Load`) and a `Toggle` for the rewind buffer; mods are one `Toggle` per mod with the version and author in `help`; capture is a `Buttons` row per action with its key in `value`.
 
 ## Embedding it in a runtime
 

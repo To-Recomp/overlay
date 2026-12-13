@@ -41,7 +41,7 @@ Placeholders in a path: `{data}` (the game's data folder), `{install}`, `{home}`
 | `tab` | The launcher's tab: `Display`, `Graphics`, `Audio`, `Controls`, `Saves` or `Game` (default). The overlay maps it to one of its pages (`page`, below). |
 | `page` | Extension, ignored by the launcher: the overlay's page for the row, one of `video`, `speed`, `capture`, `audio`, `controls`, `language`, `memory-card`, `quick-saves`, `mods`, `cheats`, `game`. Without it the tab decides: `Display` and `Graphics` are `video`, `Audio` is `audio`, `Controls` is `controls`, `Saves` is `memory-card`, `Game` is `game`. |
 | `group` | The title of the card the row is in (a run of rows with the same group is one card). |
-| `l10n` | Extension, ignored by the launcher: the row's texts in other languages, `{ "fr": { "label": ..., "help": ..., "group": ..., "choices": [...], "empty_label": ... } }`. Every member is optional; the overlay shows them when its language (`overlay/language`) is that one and falls back to the manifest's own text for what is missing. `choices` has one label per choice, in order. |
+| `l10n` | Extension, ignored by the launcher: the row's texts in other languages, `{ "fr": { "label": ..., "help": ..., "group": ..., "choices": [...], "actions": [...], "empty_label": ... } }`. Every member is optional; the overlay shows them when its language (`overlay/language`) is that one and falls back to the manifest's own text for what is missing. `choices` has one label per choice and `actions` one label per binding action, in order. |
 | `advanced` | For the launcher: hidden until its "advanced options" are shown. The overlay ignores it and shows every setting. Also true when `group` is listed in the top-level `groups` with `"advanced": true`. |
 | `in` | The `config` id the keys belong to (default `main`), or `"args"` (command line: the launcher remembers the value; the overlay shows nothing for it and refuses to write it). |
 | `when` | `{ "table/key": "value" }`: the row is greyed out and refuses changes unless every key currently has that value. The value is looked up like any other: the file, else a `defaults` entry of the same config. |
@@ -120,6 +120,25 @@ Key names of bindings are **not** validated by the overlay (the launcher checks 
 
 Every setting of the fragments carries its French text in `l10n`.
 
+### The features fragment
+
+`packaging/features-manifest.json` is the other console-agnostic fragment: the options of what a runtime does for the player besides
+running the game. A game merges it when its runtime implements them (gcrecomp: `docs/FEATURES.md` there); the settings are plain keys
+of the `main` config, with French texts, and the rows that start actions (take a screenshot, export a save) are the runtime's, through
+`Host::sections`.
+
+| id | page | key (main) | notes |
+| --- | --- | --- | --- |
+| `speed_fast`, `speed_slow` | speed | `speed/fast`, `speed/slow` | x2..x8, x0.5..x0.1 |
+| `speed_audio` | speed | `speed/audio` | toggle |
+| `speed_keys`, `speed_pad` | speed | `speed/fast_key`, `speed/slow_key`, `speed/fast_pad`, `speed/slow_pad` | bindings (a key and a pad one), held |
+| `capture_keys` | capture | `capture/screenshot_key`, `capture/video_key` | bindings |
+| `capture_quality` | capture | `capture/video_crf` | 28 / 23 / 18 |
+| `capture_screenshot_dir`, `capture_video_dir`, `capture_ffmpeg` | capture | `capture/screenshot_dir`, `capture/video_dir`, `capture/ffmpeg` | text; empty folder = the runtime's default |
+| `card_copies` | memory-card | `memory_card/copies` | backups kept |
+| `card_import_dir`, `card_export_dir` | memory-card | `memory_card/import_dir`, `memory_card/export_dir` | text |
+| `cheats_folder` | cheats | `cheats/folder` | text |
+
 **Bindings belong to each platform.** A platform's runtime ships its own `bindings` setting(s) with its own actions (a GameCube pad has Z and a C-stick, a PS2 pad has L2 and R3...), in the `input` config, as a second fragment next to it. `packaging/bindings-gamecube.json` is the GameCube one, for gcrecomp and tos-recomp: a `settings` array with `keyboard` and `gamepad` (20 and 12 actions, with their defaults and the `names` table that maps the launcher's `Shift`, `Ctrl`, `Alt`, `Page Up`, `Page Down`, `Caps Lock` to SDL's). It has no `config` of its own: it needs the `input` config of the shared fragment.
 
 ### `tools/sync-manifest.py`
@@ -131,7 +150,7 @@ tools/sync-manifest.py MANIFEST.json --fragment packaging/settings-manifest.json
 
 Merges the fragments into a game's manifest: the fragments' `config` and `settings` entries first, in the fragments' order (an entry with the same `id` in the game's manifest is replaced), the game's own entries after them in their order. Nothing else in the manifest is touched. The file is written with 2-space indent, UTF-8, a final newline. `--check` changes nothing and exits 1 naming each manifest that is out of date.
 
-`tools/manifest-check.sh [--bindings FRAGMENT]... MANIFEST.json...` runs `--check` with `packaging/settings-manifest.json` and the given bindings fragments (CI of a game: `manifest-check.sh --bindings packaging/bindings-gamecube.json packaging/recomplauncher.json`).
+`tools/manifest-check.sh [--bindings FRAGMENT | --fragment FRAGMENT]... MANIFEST.json...` runs `--check` with `packaging/settings-manifest.json` and the given fragments (CI of a game: `manifest-check.sh --bindings packaging/bindings-gamecube.json packaging/recomplauncher.json`).
 
 ## Conventions the overlay itself reads
 

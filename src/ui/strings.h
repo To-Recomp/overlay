@@ -46,7 +46,7 @@ namespace torecomp::overlay::str {
     X(add, "Add", "Ajouter")                                                                                                \
     X(clear, "Clear", "Effacer")                                                                                            \
     X(restore, "Restore", "Restaurer")                                                                                      \
-    X(restore_defaults, "Restore the default keys", "Restaurer les touches par défaut")                                     \
+    X(restore_defaults, "Restore the defaults", "Restaurer les valeurs par défaut")                                     \
     X(click_again, "Click again", "Cliquer à nouveau")                                                                      \
     X(press_key, "Press a key...", "Appuyez sur une touche...")                                                             \
     X(press_pad, "Press a button or move a stick...", "Appuyez sur un bouton ou bougez un stick...")                        \
