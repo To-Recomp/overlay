@@ -1,6 +1,178 @@
 {
   "settings": [
     {
+      "id": "gfx_texture_filter",
+      "label": "Texture filtering",
+      "help": "Game: each texture as the game asks. Linear smooths them all; Nearest shows the pixels.",
+      "tab": "Graphics",
+      "group": "Textures",
+      "control": "dropdown",
+      "choices": [
+        {
+          "label": "Game",
+          "set": {
+            "graphics/texture_filter": "\"game\""
+          }
+        },
+        {
+          "label": "Linear",
+          "set": {
+            "graphics/texture_filter": "\"linear\""
+          }
+        },
+        {
+          "label": "Nearest",
+          "set": {
+            "graphics/texture_filter": "\"nearest\""
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/texture_filter": "\"game\""
+      },
+      "l10n": {
+        "fr": {
+          "label": "Filtrage des textures",
+          "help": "Jeu : chaque texture comme le jeu le demande. Linéaire les lisse toutes ; Pixels montre les pixels.",
+          "group": "Textures",
+          "choices": [
+            "Jeu",
+            "Linéaire",
+            "Pixels"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gfx_anisotropy",
+      "label": "Anisotropic filtering",
+      "help": "Keeps textures sharp at a slant (floors, walls). Needs the graphics card to offer it; costs little.",
+      "tab": "Graphics",
+      "group": "Textures",
+      "control": "dropdown",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "graphics/anisotropy": "1"
+          }
+        },
+        {
+          "label": "x2",
+          "set": {
+            "graphics/anisotropy": "2"
+          }
+        },
+        {
+          "label": "x4",
+          "set": {
+            "graphics/anisotropy": "4"
+          }
+        },
+        {
+          "label": "x8",
+          "set": {
+            "graphics/anisotropy": "8"
+          }
+        },
+        {
+          "label": "x16",
+          "set": {
+            "graphics/anisotropy": "16"
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/anisotropy": "1"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Filtrage anisotrope",
+          "help": "Garde les textures nettes en biais (sols, murs). La carte graphique doit le proposer ; coût faible.",
+          "group": "Textures",
+          "choices": [
+            "Désactivé",
+            "x2",
+            "x4",
+            "x8",
+            "x16"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gfx_scaling",
+      "label": "Filter",
+      "help": "How the finished picture is stretched to the window. Sharp keeps hard pixel edges.",
+      "tab": "Graphics",
+      "group": "Scaling",
+      "control": "dropdown",
+      "choices": [
+        {
+          "label": "Smooth",
+          "set": {
+            "graphics/scaling": "\"smooth\""
+          }
+        },
+        {
+          "label": "Sharp",
+          "set": {
+            "graphics/scaling": "\"sharp\""
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/scaling": "\"smooth\""
+      },
+      "l10n": {
+        "fr": {
+          "label": "Filtre",
+          "help": "Comment l'image finie est étirée à la fenêtre. Net garde des bords de pixels francs.",
+          "group": "Mise à l'échelle",
+          "choices": [
+            "Lissée",
+            "Nette"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gfx_integer",
+      "label": "Whole-number size",
+      "help": "Draw the picture at an exact multiple of its size (black borders around it) so no pixel is uneven.",
+      "tab": "Graphics",
+      "group": "Scaling",
+      "control": "toggle",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "graphics/integer_scale": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "graphics/integer_scale": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/integer_scale": "false"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Taille entière",
+          "help": "Dessine l'image à un multiple exact de sa taille (bords noirs autour) : aucun pixel inégal.",
+          "group": "Mise à l'échelle",
+          "choices": [
+            "Désactivé",
+            "Activé"
+          ]
+        }
+      }
+    },
+    {
       "id": "speed_fast",
       "label": "Fast-forward",
       "help": "Hold the fast-forward key or button. Sound is set below.",
@@ -252,7 +424,7 @@
       "help": "Smaller files, or a better picture. The sound is not recorded.",
       "tab": "Display",
       "page": "capture",
-      "group": "Video quality",
+      "group": "Video",
       "control": "segmented",
       "choices": [
         {
@@ -281,75 +453,12 @@
         "fr": {
           "label": "Qualité vidéo",
           "help": "Fichiers plus petits, ou meilleure image. Le son n'est pas enregistré.",
-          "group": "Qualité vidéo",
+          "group": "Vidéo",
           "choices": [
             "Léger",
             "Équilibrée",
             "Meilleure"
           ]
-        }
-      }
-    },
-    {
-      "id": "capture_screenshot_dir",
-      "label": "Screenshots folder",
-      "help": "Empty: the \"screenshots\" folder of the game's data.",
-      "tab": "Display",
-      "page": "capture",
-      "group": "Folders and ffmpeg",
-      "text": {
-        "key": "capture/screenshot_dir"
-      },
-      "defaults": {
-        "capture/screenshot_dir": "\"\""
-      },
-      "l10n": {
-        "fr": {
-          "label": "Dossier des captures",
-          "help": "Vide : le dossier « screenshots » des données du jeu.",
-          "group": "Dossiers et ffmpeg"
-        }
-      }
-    },
-    {
-      "id": "capture_video_dir",
-      "label": "Videos folder",
-      "help": "Empty: the \"videos\" folder of the game's data.",
-      "tab": "Display",
-      "page": "capture",
-      "group": "Folders and ffmpeg",
-      "text": {
-        "key": "capture/video_dir"
-      },
-      "defaults": {
-        "capture/video_dir": "\"\""
-      },
-      "l10n": {
-        "fr": {
-          "label": "Dossier des vidéos",
-          "help": "Vide : le dossier « videos » des données du jeu.",
-          "group": "Dossiers et ffmpeg"
-        }
-      }
-    },
-    {
-      "id": "capture_ffmpeg",
-      "label": "ffmpeg",
-      "help": "The program that encodes videos: a name found in the PATH, or a full path.",
-      "tab": "Display",
-      "page": "capture",
-      "group": "Folders and ffmpeg",
-      "text": {
-        "key": "capture/ffmpeg"
-      },
-      "defaults": {
-        "capture/ffmpeg": "\"ffmpeg\""
-      },
-      "l10n": {
-        "fr": {
-          "label": "ffmpeg",
-          "help": "Le programme qui encode les vidéos : un nom trouvé dans le PATH, ou un chemin complet.",
-          "group": "Dossiers et ffmpeg"
         }
       }
     },
@@ -401,69 +510,6 @@
           "label": "Copies conservées",
           "help": "Une copie de la carte est faite à chaque démarrage. 0 = désactivé.",
           "group": "Sauvegardes de la carte"
-        }
-      }
-    },
-    {
-      "id": "card_import_dir",
-      "label": "Import folder",
-      "help": "The .gci files in it are put on the card at the next start. Empty: the \"import\" folder of the data.",
-      "tab": "Saves",
-      "page": "memory-card",
-      "group": "Import saves",
-      "text": {
-        "key": "memory_card/import_dir"
-      },
-      "defaults": {
-        "memory_card/import_dir": "\"\""
-      },
-      "l10n": {
-        "fr": {
-          "label": "Dossier d'import",
-          "help": "Les fichiers .gci qu'il contient sont mis sur la carte au prochain démarrage. Vide : le dossier « import » des données.",
-          "group": "Importer des sauvegardes"
-        }
-      }
-    },
-    {
-      "id": "card_export_dir",
-      "label": "Export folder",
-      "help": "Where the exported .gci files and the card copy go. Empty: the \"export\" folder of the data.",
-      "tab": "Saves",
-      "page": "memory-card",
-      "group": "Export",
-      "text": {
-        "key": "memory_card/export_dir"
-      },
-      "defaults": {
-        "memory_card/export_dir": "\"\""
-      },
-      "l10n": {
-        "fr": {
-          "label": "Dossier d'export",
-          "help": "Où vont les fichiers .gci exportés et la copie de la carte. Vide : le dossier « export » des données.",
-          "group": "Exporter"
-        }
-      }
-    },
-    {
-      "id": "cheats_folder",
-      "label": "Cheat files folder",
-      "help": "Dolphin-style INI files (GAMEID.ini, [Gecko] and [Gecko_Enabled]). Empty: the \"cheats\" folder of the data.",
-      "tab": "Game",
-      "page": "cheats",
-      "group": "Gecko codes",
-      "text": {
-        "key": "cheats/folder"
-      },
-      "defaults": {
-        "cheats/folder": "\"\""
-      },
-      "l10n": {
-        "fr": {
-          "label": "Dossier des fichiers de cheats",
-          "help": "Fichiers INI au format Dolphin (GAMEID.ini, [Gecko] et [Gecko_Enabled]). Vide : le dossier « cheats » des données.",
-          "group": "Codes Gecko"
         }
       }
     }

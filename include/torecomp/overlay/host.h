@@ -22,12 +22,14 @@ struct HostRow {
         Buttons,  // one button per `buttons` entry at the right
         Toggle,   // a switch, `on`
         Choice,   // a dropdown over `items`, `index` selected
+        Text,     // a text field holding `value`; the player's change goes to `row_text` (Enter or leaving the field)
     };
     Kind kind = Kind::Info;
     std::string id;     // what `row_event` gets back; unique within the page
     std::string label;
+    std::string hint;   // Text: what an empty field shows, greyed (an example of what to type)
     std::string help;   // the line under the label (a key hint, a date, a warning...)
-    std::string value;  // Info: the text; Buttons: shown before the buttons (a key: "F12")
+    std::string value;  // Info: the text; Buttons: shown before the buttons (a key: "F12"); Text: what the field holds
     bool on = false;
     int index = 0;
     std::vector<std::string> items;
@@ -53,6 +55,8 @@ public:
     virtual std::vector<std::string> pages() { return {}; }
     // The sections of one of those pages, after the manifest's settings of the same page.
     virtual std::vector<HostSection> sections(const std::string& /*page*/) { return {}; }
+    // The player typed into a Text row and confirmed it.
+    virtual void row_text(const std::string& /*page*/, const std::string& /*row*/, const std::string& /*text*/) {}
     // The player acted on a row: Toggle 0 / 1, Choice the new index, Buttons the index of the button pressed.
     virtual void row_event(const std::string& /*page*/, const std::string& /*row*/, int /*value*/) {}
 

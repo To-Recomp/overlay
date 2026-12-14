@@ -21,7 +21,7 @@ constexpr float panel_w = 1240, panel_h = 880, sidebar_w = 270;
 constexpr float radius_sm = 6, radius_md = 8, radius_lg = 16;
 constexpr float space_xs = 4, space_sm = 8, space_md = 12, space_lg = 16, space_xl = 24, space_2xl = 32, space_3xl = 40;
 constexpr float control_h = 40, toggle_w = 52, toggle_h = 28, slider_w = 320, slider_track = 240, nav_item_h = 40, scrollbar_w = 6;
-constexpr float font_overline = 11, font_caption = 13, font_control = 15, font_body = 16, font_dialog_title = 24, font_page_title = 28;
+constexpr float font_overline = 13, font_caption = 16, font_control = 18, font_body = 19, font_dialog_title = 28, font_page_title = 34;
 constexpr float row_h = 60;  // a setting row: 40 for the control, 10 above and below
 }  // namespace tok
 

@@ -180,6 +180,7 @@ struct State {
     int modal_focus = 0;  // 0: Cancel, 1: the confirm button
 
     char text_buf[260] = {};
+    std::map<std::string, std::array<char, 260>> host_text;  // the text fields of the host's rows, by page:id: each keeps what is being typed
 
     // Console-style navigation: one row has the focus; Up / Down move it, Left / Right change its value, A / Enter act.
     Input in;
@@ -984,6 +985,39 @@ void draw_host_row(const std::string& page, const HostRow& row) {
             bool state = row.on;
             if (ctl_toggle(r, key.c_str(), state)) event(state ? 1 : 0);
             row_end(r);
+            break;
+        }
+        case HostRow::Kind::Text: {
+            const bool pad = g.pad_first;
+            const float w = 320.0f * u, h = th::tok::control_h * u;
+            RowFrame r = row_begin(row.label, row.help, on, w);
+            ImGui::SetCursorScreenPos(ImVec2(r.x1 - w, row_mid(r, h)));
+            std::array<char, 260>& buf = g.host_text[key];
+            const ImGuiID field = ImGui::GetID("##hosttext");
+            if (ImGui::GetActiveID() != field) std::snprintf(buf.data(), buf.size(), "%s", row.value.c_str());
+            ImGui::PushFont(th::regular(), th::tok::font_control * u);
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(th::tok::space_lg * u, (h - th::tok::font_control * u) * 0.5f));
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, th::tok::radius_sm * u);
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, std::max(1.0f, u));
+            ImGui::PushStyleColor(ImGuiCol_FrameBg, th::vec4(th::palette().surface_raised));
+            ImGui::PushStyleColor(ImGuiCol_Border, th::vec4(th::palette().border));
+            ImGui::PushStyleColor(ImGuiCol_Text, th::vec4(th::palette().text));
+            ImGui::SetNextItemWidth(w);
+            if (r.focus && take_activate() && !pad && on) ImGui::SetKeyboardFocusHere();
+            ImGuiInputTextFlags flags = ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll;
+            if (pad || !on) flags |= ImGuiInputTextFlags_ReadOnly;
+            bool commit = ImGui::InputTextWithHint("##hosttext", row.hint.c_str(), buf.data(), buf.size(), flags);
+            commit = ImGui::IsItemDeactivatedAfterEdit() || commit;
+            const ImVec2 rmin = ImGui::GetItemRectMin(), rmax = ImGui::GetItemRectMax();
+            ImGui::PopStyleColor(3);
+            ImGui::PopStyleVar(3);
+            ImGui::PopFont();
+            if (r.focus) th::focus_ring(dl(), rmin, rmax, th::tok::radius_sm * u, u);
+            row_end(r);
+            if (commit && on && !pad && row.value != buf.data() && g.host) {
+                g.host->row_text(page, row.id, buf.data());
+                cache.dirty = true;
+            }
             break;
         }
         case HostRow::Kind::Choice: {

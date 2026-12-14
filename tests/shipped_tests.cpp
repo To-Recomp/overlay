@@ -67,7 +67,9 @@ static void test_features_fragment() {
     const Manifest base = parse_ok(slurp(fs::path(TOREC_FIXTURES_DIR) / "synced.json"));
     const auto S = [&](const char* id) -> const Setting& { return find_setting(base, id); };
     CHECK(page_of(S("speed_fast")) == "speed" && page_of(S("speed_keys")) == "speed" && page_of(S("capture_keys")) == "capture");
-    CHECK(page_of(S("card_copies")) == "memory-card" && page_of(S("cheats_folder")) == "cheats");
+    CHECK(page_of(S("card_copies")) == "memory-card");
+    CHECK(S("gfx_texture_filter").choices[2].set.at("graphics/texture_filter") == "\"nearest\"" && S("gfx_anisotropy").choices[4].set.at("graphics/anisotropy") == "16");
+    CHECK(S("gfx_integer").style == ChoiceStyle::Toggle && S("gfx_scaling").defaults.at("graphics/scaling") == "\"smooth\"");
     CHECK(S("speed_fast").choices.size() == 4 && S("speed_fast").choices[3].set.at("speed/fast") == "8");
     CHECK(S("speed_slow").choices[2].set.at("speed/slow") == "0.1");
     CHECK(S("speed_audio").style == ChoiceStyle::Toggle && S("speed_audio").defaults.at("speed/audio") == "true");
@@ -77,12 +79,11 @@ static void test_features_fragment() {
     CHECK(S("speed_pad").bindings.actions[0].pad && S("speed_pad").defaults.at("speed/fast_pad") == "R3");
     CHECK(S("capture_keys").defaults.at("capture/screenshot_key") == "F12" && S("capture_keys").defaults.at("capture/video_key") == "F11");
     CHECK(S("capture_quality").choices[1].set.at("capture/video_crf") == "23");
-    CHECK(S("capture_ffmpeg").text_key == "capture/ffmpeg" && S("capture_screenshot_dir").text_key == "capture/screenshot_dir");
     // Every setting of the fragment is translated.
     size_t first = 0;
-    while (first < base.settings.size() && base.settings[first].id != "speed_fast") ++first;
-    CHECK(first + 14 <= base.settings.size() && base.settings[first + 13].id == "cheats_folder");  // the fragment's 14 settings, in a row
-    for (size_t i = first; i < first + 14 && i < base.settings.size(); ++i) {
+    while (first < base.settings.size() && base.settings[first].id != "gfx_texture_filter") ++first;
+    CHECK(first + 12 <= base.settings.size() && base.settings[first + 11].id == "card_copies");  // the fragment's 12 settings, in a row
+    for (size_t i = first; i < first + 12 && i < base.settings.size(); ++i) {
         const Setting& s = base.settings[i];
         const auto fr = s.l10n.find("fr");
         CHECK(fr != s.l10n.end() && !fr->second.label.empty() && !fr->second.help.empty() && !fr->second.group.empty());
@@ -95,10 +96,9 @@ static void test_features_fragment() {
 static void test_merged_manifest() {
     const Manifest m = parse_ok(slurp(fs::path(TOREC_FIXTURES_DIR) / "synced.json"));  // unsynced.json + both fragments
     CHECK((ids_of(m) == std::vector<std::string>{"aspect", "fullscreen", "vsync", "stats", "overlay_scale", "volume", "device", "glyphs",
-                                                 "stick_deadzone", "overlay_language", "keyboard", "gamepad", "speed_fast", "speed_slow",
-                                                 "speed_audio", "speed_keys", "speed_pad", "capture_keys", "capture_quality",
-                                                 "capture_screenshot_dir", "capture_video_dir", "capture_ffmpeg", "card_copies",
-                                                 "card_import_dir", "card_export_dir", "cheats_folder",
+                                                 "stick_deadzone", "overlay_language", "keyboard", "gamepad", "gfx_texture_filter",
+                                                 "gfx_anisotropy", "gfx_scaling", "gfx_integer", "speed_fast", "speed_slow",
+                                                 "speed_audio", "speed_keys", "speed_pad", "capture_keys", "capture_quality", "card_copies",
                                                  "language"}));  // the game's own entry stays after
     CHECK(find_setting(m, "volume").slider.max == 1);  // the fragment replaced the game's older entry of the same id
     CHECK(m.configs.size() == 2 && m.configs[0].paths[0] == "{data}/settings.toml");

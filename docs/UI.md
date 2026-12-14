@@ -98,6 +98,7 @@ A host row that keeps state in a config file (the cheats that are on, a play tim
 | `Buttons` | one button per `buttons` entry; `value` is shown before them (a key: `F12`); `confirm` makes the first click arm the button ("Click again"), `danger` colours it | the index of the button |
 | `Toggle` | a Toggle, `on` | 0 or 1 |
 | `Choice` | a Dropdown over `items`, `index` selected | the new index |
+| `Text` | a text field (320 x 40) holding `value`, `hint` greyed when it is empty; Enter or leaving the field confirms; read-only with a pad | `Host::row_text(page, row, text)` |
 
 `enabled = false` dims a row. A `HostSection` has a `title`, `rows`, a `note` and `first` (before the manifest's settings of the page instead of after them: the actions the player comes for, such as "Take a screenshot"). The `note` is a paragraph under the card, or alone when there are no rows: an empty state such as "No code for this game". Examples: quick saves are three `Buttons` rows (`Save`, `Load`) and a `Toggle` for the rewind buffer; mods are one `Toggle` per mod with the version and author in `help`; capture is a `Buttons` row per action with its key in `value`.
 
