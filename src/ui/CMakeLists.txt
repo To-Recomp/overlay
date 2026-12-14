@@ -80,11 +80,15 @@ if(EXISTS ${TOREC_IMGUI_ROOT}/LICENSE.txt)
         "Dear ImGui's LICENSE.txt, to ship next to the binaries" FORCE)
 endif()
 
-# The overlay's fonts (Source Sans 3 Regular and Semibold, subset to the Latin alphabets and renamed "Overlay Sans" as its SIL OFL 1.1 asks of a modified version: assets/OFL.txt) are
+# The overlay's fonts (Source Sans 3 Regular and Semibold, subset to the Latin alphabets and renamed "Overlay Sans" as its SIL OFL 1.1 asks of a modified version: assets/OFL.txt;
+# the Lucide icon glyphs it draws, ISC: assets/LICENSE-lucide.txt) are
 # turned into C arrays at configure time, so no generated file is committed and no tool is needed on the build machine.
 set(TOREC_FONT_INC "")
-foreach(face Regular Semibold)
-    set(TOREC_FONT_FILE ${CMAKE_CURRENT_SOURCE_DIR}/assets/OverlaySans-${face}.ttf)
+foreach(entry Regular:OverlaySans-Regular Semibold:OverlaySans-Semibold Icons:OverlayIcons)
+    string(REPLACE ":" ";" entry_parts "${entry}")
+    list(GET entry_parts 0 face)
+    list(GET entry_parts 1 file)
+    set(TOREC_FONT_FILE ${CMAKE_CURRENT_SOURCE_DIR}/assets/${file}.ttf)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${TOREC_FONT_FILE})
     file(READ ${TOREC_FONT_FILE} TOREC_FONT_HEX HEX)
     string(LENGTH "${TOREC_FONT_HEX}" TOREC_FONT_HEX_LENGTH)

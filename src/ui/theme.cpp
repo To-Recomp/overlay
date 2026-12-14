@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-// Generated at configure time from assets/SourceSans3-*.ttf (CMakeLists.txt): kFontRegular(Size), kFontSemibold(Size).
+// Generated at configure time from assets/*.ttf (CMakeLists.txt): kFontRegular(Size), kFontSemibold(Size), kFontIcons(Size).
 #include "font_data.inc"
 
 namespace torecomp::overlay {
@@ -43,8 +43,8 @@ namespace {
 Palette g_palette = default_palette();
 ImFont* g_regular = nullptr;
 ImFont* g_semibold = nullptr;
+ImFont* g_icons = nullptr;
 
-constexpr float kPi = 3.14159265f;
 
 ImU32 pack(ImVec4 v) { return ImGui::ColorConvertFloat4ToU32(v); }
 
@@ -66,6 +66,7 @@ void load_fonts(ImGuiIO& io) {
     cfg.FontDataOwnedByAtlas = false;  // the bytes live in the program
     g_regular = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kFontRegular), int(kFontRegularSize), 0.0f, &cfg);
     g_semibold = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kFontSemibold), int(kFontSemiboldSize), 0.0f, &cfg);
+    g_icons = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(kFontIcons), int(kFontIconsSize), 0.0f, &cfg);
     if (!g_regular) g_regular = io.Fonts->AddFontDefault();
     if (!g_semibold) g_semibold = g_regular;
 }
@@ -117,119 +118,35 @@ std::string fit(ImFont* font, float size, const char* s, float width) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Icons: line drawings on a 24 x 24 grid, 1.7 units thick.
+// Icons: Lucide (lucide.dev, ISC licence: assets/LICENSE-lucide.txt), the glyphs of its icon font that the overlay uses, subset into
+// assets/OverlayIcons.ttf. One entry per `Icon`, in the enum's order. The names: monitor, fast-forward, camera, volume-2, gamepad-2, globe,
+// card-sim, save, package, wand-sparkles, circle-question-mark, rotate-ccw, log-out, chevron-down.
 // ---------------------------------------------------------------------------------------------------------------
 namespace {
-
-struct Pen {
-    ImDrawList* dl;
-    ImVec2 c;
-    float k;  // pixels per grid unit
-    ImU32 color;
-    ImVec2 p(float x, float y) const { return ImVec2(c.x + (x - 12.0f) * k, c.y + (y - 12.0f) * k); }
-    float w() const { return std::max(1.0f, 1.7f * k); }
-    void line(float x0, float y0, float x1, float y1) const { dl->AddLine(p(x0, y0), p(x1, y1), color, w()); }
-    void rect(float x0, float y0, float x1, float y1, float r = 0.0f) const { dl->AddRect(p(x0, y0), p(x1, y1), color, r * k, 0, w()); }
-    void circle(float x, float y, float r) const { dl->AddCircle(p(x, y), r * k, color, 0, w()); }
-    void dot(float x, float y, float r) const { dl->AddCircleFilled(p(x, y), r * k, color); }
-    void poly(std::initializer_list<ImVec2> pts, bool closed) const {
-        std::vector<ImVec2> v;
-        for (const ImVec2& q : pts) v.push_back(p(q.x, q.y));
-        dl->AddPolyline(v.data(), static_cast<int>(v.size()), color, closed ? ImDrawFlags_Closed : ImDrawFlags_None, w());
-    }
-    // An arc of the circle (x, y, r) from angle a0 to a1 (degrees, 0 = right, clockwise on screen).
-    void arc(float x, float y, float r, float a0, float a1) const {
-        dl->PathArcTo(p(x, y), r * k, a0 * kPi / 180.0f, a1 * kPi / 180.0f, 24);
-        dl->PathStroke(color, ImDrawFlags_None, w());
-    }
+constexpr unsigned kIconCodepoints[] = {
+        0xE11D,  // Monitor
+        0xE0BD,  // FastForward
+        0xE064,  // Camera
+        0xE1AB,  // Speaker
+        0xE0DF,  // Gamepad
+        0xE0E8,  // Globe
+        0xE671,  // Card
+        0xE14D,  // Save
+        0xE129,  // Cube
+        0xE357,  // Wand
+        0xE082,  // Help
+        0xE148,  // Restart
+        0xE10E,  // Exit
+        0xE06D,  // ChevronDown
 };
-
 }  // namespace
 
 void icon(ImDrawList* dl, Icon which, ImVec2 center, float size, ImU32 color) {
-    const Pen g{dl, center, size / 24.0f, color};
-    switch (which) {
-        case Icon::Monitor:
-            g.rect(3, 4, 21, 16, 2);
-            g.line(12, 16, 12, 20);
-            g.line(8, 20, 16, 20);
-            break;
-        case Icon::FastForward:
-            g.poly({{4, 6}, {12, 12}, {4, 18}}, true);
-            g.poly({{12, 6}, {20, 12}, {12, 18}}, true);
-            break;
-        case Icon::Camera:
-            g.rect(3, 7, 21, 19, 2);
-            g.poly({{8, 7}, {9.5f, 4.5f}, {14.5f, 4.5f}, {16, 7}}, false);
-            g.circle(12, 13, 3.4f);
-            break;
-        case Icon::Speaker:
-            g.poly({{4, 9.5f}, {8, 9.5f}, {13, 5.5f}, {13, 18.5f}, {8, 14.5f}, {4, 14.5f}}, true);
-            g.arc(13, 12, 4.5f, -45, 45);
-            g.arc(13, 12, 8.0f, -45, 45);
-            break;
-        case Icon::Gamepad:
-            g.poly({{7, 7.5f}, {17, 7.5f}, {21.2f, 9.5f}, {22, 15}, {20, 17.5f}, {17.5f, 16}, {15.5f, 14}, {8.5f, 14}, {6.5f, 16},
-                    {4, 17.5f}, {2, 15}, {2.8f, 9.5f}},
-                   true);
-            g.line(7.5f, 9.5f, 7.5f, 12.5f);
-            g.line(6, 11, 9, 11);
-            g.dot(15.5f, 10.2f, 0.9f);
-            g.dot(17.8f, 11.8f, 0.9f);
-            break;
-        case Icon::Globe: {
-            g.circle(12, 12, 9);
-            g.line(3, 12, 21, 12);
-            std::vector<ImVec2> pts;
-            for (int i = 0; i < 32; ++i) {
-                const float a = 2.0f * kPi * float(i) / 32.0f;
-                pts.push_back(g.p(12 + 4.2f * std::cos(a), 12 + 9.0f * std::sin(a)));
-            }
-            dl->AddPolyline(pts.data(), static_cast<int>(pts.size()), color, ImDrawFlags_Closed, g.w());
-            break;
-        }
-        case Icon::Card:
-            g.poly({{6, 3}, {15, 3}, {19, 7}, {19, 21}, {6, 21}}, true);
-            g.line(9, 3, 9, 7);
-            g.line(12, 3, 12, 7);
-            g.line(15, 3, 15, 7);
-            break;
-        case Icon::Save:
-            g.poly({{4, 4}, {17, 4}, {20, 7}, {20, 20}, {4, 20}}, true);
-            g.rect(8, 4, 15, 9);
-            g.rect(7, 13, 17, 20);
-            break;
-        case Icon::Cube:
-            g.poly({{12, 3}, {20, 7.5f}, {20, 16.5f}, {12, 21}, {4, 16.5f}, {4, 7.5f}}, true);
-            g.poly({{4, 7.5f}, {12, 12}, {20, 7.5f}}, false);
-            g.line(12, 12, 12, 21);
-            break;
-        case Icon::Wand:
-            g.line(4, 20, 14, 10);
-            g.line(5, 19, 6.4f, 20.4f);
-            g.line(12, 3.5f, 12, 7);
-            g.line(10.2f, 5.2f, 13.8f, 5.2f);
-            g.line(19, 12, 19, 16);
-            g.line(17, 14, 21, 14);
-            g.line(17.5f, 4, 17.5f, 6.5f);
-            g.line(16.25f, 5.25f, 18.75f, 5.25f);
-            break;
-        case Icon::Help:
-            g.circle(12, 12, 9);
-            g.arc(12, 10, 3.0f, 180, 400);
-            g.line(12, 13, 12, 14.6f);
-            g.dot(12, 17.2f, 0.9f);
-            break;
-        case Icon::Restart:
-            g.arc(12, 12, 8.0f, 150, 405);
-            g.poly({{3.5f, 4.5f}, {4.8f, 9.3f}, {9.6f, 8.2f}}, false);
-            break;
-        case Icon::Exit:
-            g.poly({{10, 4}, {4, 4}, {4, 20}, {10, 20}}, false);
-            g.line(9, 12, 20, 12);
-            g.poly({{16, 8}, {20, 12}, {16, 16}}, false);
-            break;
-    }
+    if (!g_icons) return;
+    const unsigned cp = kIconCodepoints[static_cast<int>(which)];
+    char utf8[5] = {char(0xE0 | (cp >> 12)), char(0x80 | ((cp >> 6) & 0x3F)), char(0x80 | (cp & 0x3F)), 0, 0};  // the codepoints are in U+E000..U+EFFF
+    const ImVec2 box = g_icons->CalcTextSizeA(size, FLT_MAX, 0.0f, utf8);
+    dl->AddText(g_icons, size, ImVec2(center.x - box.x * 0.5f, center.y - box.y * 0.5f), color, utf8);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -304,9 +221,7 @@ void dropdown(ImDrawList* dl, ImVec2 min, ImVec2 max, const char* value, bool op
     const float room = max.x - min.x - 2.0f * pad - 12.0f * u - 8.0f * u;
     const std::string shown = fit(regular(), size, value, room);
     text(dl, regular(), size, ImVec2(min.x + pad, min.y + (max.y - min.y - size) * 0.5f - u * 0.5f), u32(g_palette.text, alpha), shown.c_str());
-    const ImVec2 c(max.x - pad - 4.0f * u, (min.y + max.y) * 0.5f);
-    const float t = 4.0f * u;
-    dl->AddTriangleFilled(ImVec2(c.x - t, c.y - t * 0.5f), ImVec2(c.x + t, c.y - t * 0.5f), ImVec2(c.x, c.y + t * 0.6f), u32(g_palette.text_muted, alpha));
+    icon(dl, Icon::ChevronDown, ImVec2(max.x - pad - 5.0f * u, (min.y + max.y) * 0.5f), 18.0f * u, u32(g_palette.text_muted, alpha));
     if (focus) focus_ring(dl, min, max, r, u);
 }
 

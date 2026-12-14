@@ -2,7 +2,7 @@
 // The overlay's look: the Penpot design "overlay" (pages Fondations and Composants), drawn procedurally with Dear ImGui's
 // draw lists. Colours are the design's tokens (the Palette), the sizes are the design's own at 1920 x 1080 (`tok`) and
 // are multiplied by the scale the overlay picks for the window. Text is Source Sans 3 (SIL OFL 1.1) in two weights; the
-// icons are line drawings made of paths, so no picture, font or sound of any game is used or needed.
+// icons are Lucide glyphs (ISC), so no picture, font or sound of any game is used or needed.
 //
 // Everything here only draws; hit tests, focus and the files are the overlay's business (overlay.cpp).
 #pragma once
@@ -49,7 +49,7 @@ void overline(ImDrawList* dl, ImFont* font, float size, ImVec2 at, ImU32 color, 
 // `text` cut with "..." so that it fits `width`.
 std::string fit(ImFont* font, float size, const char* text, float width);
 
-enum class Icon { Monitor, FastForward, Camera, Speaker, Gamepad, Globe, Card, Save, Cube, Wand, Help, Restart, Exit };
+enum class Icon { Monitor, FastForward, Camera, Speaker, Gamepad, Globe, Card, Save, Cube, Wand, Help, Restart, Exit, ChevronDown };
 void icon(ImDrawList* dl, Icon icon, ImVec2 center, float size, ImU32 color);
 
 // What the buttons look like.

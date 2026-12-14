@@ -114,11 +114,11 @@ A host row that keeps state in a config file (the cheats that are on, a play tim
 
 ## The look
 
-Everything is drawn by hand with Dear ImGui's draw lists (`src/ui/theme.cpp`); no picture, font or sound of any game is used.
+Everything is drawn with Dear ImGui's draw lists (`src/ui/theme.cpp`); no picture, font or sound of any game is used.
 
 - **Scale**: the panel is 1240 x 880 at 1x (a 1920 x 1080 screen) and follows the window height, never below 0.8x unless the window is too small to hold it (then it shrinks to fit), times the player's `overlay/scale`.
 - **Text**: Source Sans 3 Regular and Semibold (SIL OFL 1.1, subset to the Latin alphabets and renamed "Overlay Sans", as the licence asks of a modified version; embedded at configure time; ship `src/ui/assets/OFL.txt` with the binaries, and Dear ImGui's `LICENSE.txt`, whose path is in the CMake cache variable `TOREC_IMGUI_LICENSE`).
-- **Icons**: line drawings made of paths (monitor, fast-forward, camera, speaker, gamepad, globe, card, floppy, cube, wand, help, restart, exit).
+- **Icons**: [Lucide](https://lucide.dev) (ISC), the 14 glyphs the overlay draws (monitor, fast-forward, camera, volume-2, gamepad-2, globe, card-sim, save, package, wand-sparkles, circle-question-mark, rotate-ccw, log-out, chevron-down) subset from its icon font into `src/ui/assets/OverlayIcons.ttf`; ship `src/ui/assets/LICENSE-lucide.txt` with the binaries. A new icon is one more codepoint in the subset and one entry in `theme::Icon`.
 - **Transitions**: none; values change at once.
 
 ### Recolouring
