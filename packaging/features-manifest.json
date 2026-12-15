@@ -359,6 +359,78 @@
       }
     },
     {
+      "id": "gfx_movie_deinterlace",
+      "label": "Deinterlace movies",
+      "help": "The game's movies come from an interlaced source: the moving edges show as a zigzag. On rebuilds those lines; still parts are not touched.",
+      "tab": "Graphics",
+      "group": "Movies",
+      "control": "toggle",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "graphics/movie_deinterlace": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "graphics/movie_deinterlace": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/movie_deinterlace": "true"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Désentrelacer les vidéos",
+          "help": "Les vidéos du jeu viennent d'une source entrelacée : les bords en mouvement font un zigzag. Activé reconstruit ces lignes ; les parties fixes ne sont pas touchées.",
+          "group": "Vidéos",
+          "choices": [
+            "Désactivé",
+            "Activé"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gfx_movie_upscale",
+      "label": "Upscale movies (x2)",
+      "help": "Enlarges each movie picture to twice its size with a sharper filter than the usual smoothing. Costs some processor time while a movie plays.",
+      "tab": "Graphics",
+      "group": "Movies",
+      "control": "toggle",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "graphics/movie_upscale": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "graphics/movie_upscale": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/movie_upscale": "false"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Agrandir les vidéos (x2)",
+          "help": "Agrandit chaque image de vidéo à deux fois sa taille avec un filtre plus net que le lissage habituel. Demande un peu de processeur pendant une vidéo.",
+          "group": "Vidéos",
+          "choices": [
+            "Désactivé",
+            "Activé"
+          ]
+        }
+      }
+    },
+    {
       "id": "gfx_widen",
       "label": "Widen the view",
       "help": "With a wide picture shape: 3D scenes show more at the sides and the HUD and menus keep their 4:3 shape instead of being stretched. Full-width effects (fades) may stop short of the sides; things at the edges may appear suddenly.",
