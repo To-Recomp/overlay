@@ -1086,50 +1086,26 @@
     {
       "id": "gfx_interpolation",
       "label": "Frame interpolation",
-      "help": "Shows extra pictures between the game's frames (made from two frames) for a smoother motion on a fast display: x2 on a 120 Hz screen, x3 on 180 Hz... With V-Sync on it is limited to what the screen can show. Adds one frame of delay and uses the graphics card. Off while fast-forwarding.",
+      "help": "Fills the screen's refresh rate with pictures made from two frames of the game, for a smoother motion. Pick the rate of this screen (the list is what it can show; the game itself runs at 60). Adds one frame of delay and uses the graphics card. With V-Sync on, it cannot go above the screen's current rate; it is off while fast-forwarding.",
       "tab": "Graphics",
       "group": "Frame rate",
-      "control": "dropdown",
-      "choices": [
-        {
-          "label": "Off",
-          "set": {
-            "graphics/frame_interpolation": "1"
-          }
-        },
-        {
-          "label": "x2",
-          "set": {
-            "graphics/frame_interpolation": "2"
-          }
-        },
-        {
-          "label": "x3",
-          "set": {
-            "graphics/frame_interpolation": "3"
-          }
-        },
-        {
-          "label": "x4",
-          "set": {
-            "graphics/frame_interpolation": "4"
-          }
-        }
-      ],
+      "text": {
+        "key": "graphics/refresh_target"
+      },
+      "dynamic": {
+        "list": "display.refresh_rates",
+        "key": "graphics/refresh_target",
+        "empty_label": "Off"
+      },
       "defaults": {
-        "graphics/frame_interpolation": "1"
+        "graphics/refresh_target": "\"\""
       },
       "l10n": {
         "fr": {
           "label": "Interpolation d'images",
-          "help": "Montre des images supplémentaires entre celles du jeu (faites à partir de deux images) pour un mouvement plus fluide sur un écran rapide : x2 sur 120 Hz, x3 sur 180 Hz... Avec la V-Sync, limité à ce que l'écran peut afficher. Ajoute une image de délai et sollicite la carte graphique. Désactivée pendant l'avance rapide.",
+          "help": "Remplit la fréquence de l'écran avec des images faites à partir de deux images du jeu, pour un mouvement plus fluide. Choisis la fréquence de cet écran (la liste est ce qu'il sait afficher ; le jeu tourne à 60). Ajoute une image de délai et sollicite la carte graphique. Avec la V-Sync, ne dépasse pas la fréquence actuelle de l'écran ; désactivée pendant l'avance rapide.",
           "group": "Cadence",
-          "choices": [
-            "Désactivée",
-            "x2",
-            "x3",
-            "x4"
-          ]
+          "empty_label": "Désactivée"
         }
       }
     },
