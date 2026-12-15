@@ -85,8 +85,8 @@ static void test_features_fragment() {
     // Every setting of the fragment is translated.
     size_t first = 0;
     while (first < base.settings.size() && base.settings[first].id != "gfx_internal_scale") ++first;
-    CHECK(first + 16 <= base.settings.size() && base.settings[first + 15].id == "card_copies");  // the fragment's 16 settings, in a row
-    for (size_t i = first; i < first + 16 && i < base.settings.size(); ++i) {
+    CHECK(first + 17 <= base.settings.size() && base.settings[first + 16].id == "card_copies");  // the fragment's 17 settings, in a row
+    for (size_t i = first; i < first + 17 && i < base.settings.size(); ++i) {
         const Setting& s = base.settings[i];
         const auto fr = s.l10n.find("fr");
         CHECK(fr != s.l10n.end() && !fr->second.label.empty() && !fr->second.help.empty() && !fr->second.group.empty());
@@ -101,7 +101,7 @@ static void test_merged_manifest() {
     CHECK((ids_of(m) == std::vector<std::string>{"aspect", "fullscreen", "vsync", "stats", "overlay_scale", "volume", "device", "glyphs",
                                                  "stick_deadzone", "overlay_language", "keyboard", "gamepad", "gfx_internal_scale",
                                                  "gfx_texture_filter", "gfx_anisotropy", "gfx_scaling", "gfx_integer", "gfx_aa", "gfx_sharpen",
-                                                 "gfx_widen", "speed_fast", "speed_slow",
+                                                 "gfx_depth_blur", "gfx_widen", "speed_fast", "speed_slow",
                                                  "speed_audio", "speed_keys", "speed_pad", "capture_keys", "capture_quality", "card_copies",
                                                  "language"}));  // the game's own entry stays after
     CHECK(find_setting(m, "volume").slider.max == 1);  // the fragment replaced the game's older entry of the same id

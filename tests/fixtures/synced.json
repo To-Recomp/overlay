@@ -976,6 +976,42 @@
       }
     },
     {
+      "id": "gfx_depth_blur",
+      "label": "Depth blur",
+      "help": "Field maps: the game blurs the scenery behind the characters. Removed draws everything sharp. The world map is not affected.",
+      "tab": "Graphics",
+      "group": "Finishing",
+      "control": "toggle",
+      "choices": [
+        {
+          "label": "Game",
+          "set": {
+            "graphics/remove_depth_blur": "false"
+          }
+        },
+        {
+          "label": "Removed",
+          "set": {
+            "graphics/remove_depth_blur": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/remove_depth_blur": "false"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Flou de profondeur",
+          "help": "Cartes de terrain : le jeu rend flou le décor derrière les personnages. « Supprimé » dessine tout net. La carte du monde n'est pas touchée.",
+          "group": "Finitions",
+          "choices": [
+            "Du jeu",
+            "Supprimé"
+          ]
+        }
+      }
+    },
+    {
       "id": "gfx_widen",
       "label": "Widen the view",
       "help": "With a wide picture shape: 3D scenes show more at the sides and the HUD and menus keep their 4:3 shape instead of being stretched. Full-width effects (fades) may stop short of the sides; things at the edges may appear suddenly.",
