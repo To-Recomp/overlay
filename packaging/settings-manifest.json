@@ -63,20 +63,20 @@
     },
     {
       "id": "fullscreen",
-      "label": "Window mode",
-      "help": "Full screen or a window. The in-game menu (F1, Video) changes the same setting.",
+      "label": "Full screen",
+      "help": "Fills the whole screen; off keeps a window. The in-game menu (F1, Video) changes the same setting.",
       "tab": "Display",
       "group": "Window",
       "control": "toggle",
       "choices": [
         {
-          "label": "Windowed",
+          "label": "Off",
           "set": {
             "video/fullscreen": "false"
           }
         },
         {
-          "label": "Full screen",
+          "label": "On",
           "set": {
             "video/fullscreen": "true"
           }
@@ -88,11 +88,11 @@
       "l10n": {
         "fr": {
           "label": "Plein écran",
-          "help": "Plein écran ou fenêtre.",
+          "help": "Remplit tout l'écran ; désactivé, le jeu reste dans une fenêtre. Le menu du jeu (F1, Vidéo) change le même réglage.",
           "group": "Fenêtre",
           "choices": [
-            "Fenêtré",
-            "Plein écran"
+            "Désactivé",
+            "Activé"
           ]
         }
       }

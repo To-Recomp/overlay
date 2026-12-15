@@ -104,20 +104,20 @@
     },
     {
       "id": "fullscreen",
-      "label": "Window mode",
-      "help": "Full screen or a window. The in-game menu (F1, Video) changes the same setting.",
+      "label": "Full screen",
+      "help": "Fills the whole screen; off keeps a window. The in-game menu (F1, Video) changes the same setting.",
       "tab": "Display",
       "group": "Window",
       "control": "toggle",
       "choices": [
         {
-          "label": "Windowed",
+          "label": "Off",
           "set": {
             "video/fullscreen": "false"
           }
         },
         {
-          "label": "Full screen",
+          "label": "On",
           "set": {
             "video/fullscreen": "true"
           }
@@ -129,11 +129,11 @@
       "l10n": {
         "fr": {
           "label": "Plein écran",
-          "help": "Plein écran ou fenêtre.",
+          "help": "Remplit tout l'écran ; désactivé, le jeu reste dans une fenêtre. Le menu du jeu (F1, Vidéo) change le même réglage.",
           "group": "Fenêtre",
           "choices": [
-            "Fenêtré",
-            "Plein écran"
+            "Désactivé",
+            "Activé"
           ]
         }
       }
@@ -977,20 +977,20 @@
     },
     {
       "id": "gfx_depth_blur",
-      "label": "Depth blur",
-      "help": "Field maps: the game blurs the scenery behind the characters. Removed draws everything sharp. The world map is not affected.",
+      "label": "Remove depth blur",
+      "help": "On field maps the game blurs the scenery behind the characters; on, everything is drawn sharp. The world map is not affected.",
       "tab": "Graphics",
       "group": "Finishing",
       "control": "toggle",
       "choices": [
         {
-          "label": "Game",
+          "label": "Off",
           "set": {
             "graphics/remove_depth_blur": "false"
           }
         },
         {
-          "label": "Removed",
+          "label": "On",
           "set": {
             "graphics/remove_depth_blur": "true"
           }
@@ -1001,12 +1001,12 @@
       },
       "l10n": {
         "fr": {
-          "label": "Flou de profondeur",
-          "help": "Cartes de terrain : le jeu rend flou le décor derrière les personnages. « Supprimé » dessine tout net. La carte du monde n'est pas touchée.",
+          "label": "Supprimer le flou de profondeur",
+          "help": "Sur les cartes de terrain, le jeu rend flou le décor derrière les personnages ; activé, tout est dessiné net. La carte du monde n'est pas touchée.",
           "group": "Finitions",
           "choices": [
-            "Du jeu",
-            "Supprimé"
+            "Désactivé",
+            "Activé"
           ]
         }
       }

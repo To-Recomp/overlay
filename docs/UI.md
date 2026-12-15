@@ -32,6 +32,8 @@ A page is a column of **sections**: a title (a manifest `group`, a host section'
 | Manifest | Control |
 | --- | --- |
 | `choices`, style Toggle (two labels, or `control: "toggle"`) | a **Toggle**. The "on" side is the choice that does not read Off / No / Disabled / False; a pair that has none (Windowed / Full screen) is on for the second. |
+
+**Wording of a toggle.** The label says what *on* does, so the switch reads right without the help text: "Full screen", "Remove depth blur", "Widen the view", never a neutral noun ("Window mode", "Depth blur") whose on side could mean either. A setting with more than two states is a dropdown, not a toggle.
 | `choices`, any other style (segmented, dropdown) | a **Dropdown** (240 x 40): a click or A opens its menu, Up / Down / A pick, Esc / B / a click outside close it; Left / Right step through the options without opening it |
 | `choices` + `dynamic` | the same, over `empty_label` + `Host::list(list)`, refreshed every two seconds while open; a stored name that is no longer listed stays at the end as "name (unavailable)" and choosing it changes nothing |
 | `slider` | the **Slider** (track 240 wide) and its value at the right: `format` (`%g`, `%d`, `%.Nf`), or a percentage when the slider says `percent`; Left / Right move by `step`; a mouse drag writes the file at most every 0.1 s and when released |
