@@ -654,6 +654,56 @@
       }
     },
     {
+      "id": "gfx_internal_scale",
+      "label": "Internal resolution",
+      "help": "The game is drawn at 2x to 4x its own size: a sharper picture and finer edges, for a heavier load on the graphics card. Applies at the next frame.",
+      "tab": "Graphics",
+      "group": "Resolution",
+      "control": "dropdown",
+      "choices": [
+        {
+          "label": "Native (1x)",
+          "set": {
+            "graphics/internal_scale": "1"
+          }
+        },
+        {
+          "label": "2x",
+          "set": {
+            "graphics/internal_scale": "2"
+          }
+        },
+        {
+          "label": "3x",
+          "set": {
+            "graphics/internal_scale": "3"
+          }
+        },
+        {
+          "label": "4x",
+          "set": {
+            "graphics/internal_scale": "4"
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/internal_scale": "1"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Résolution interne",
+          "help": "Le jeu est dessiné de 2 à 4 fois sa taille d'origine : image plus nette, bords plus fins, carte graphique plus sollicitée. Appliqué à l'image suivante.",
+          "group": "Résolution",
+          "choices": [
+            "Native (1x)",
+            "2x",
+            "3x",
+            "4x"
+          ]
+        }
+      }
+    },
+    {
       "id": "gfx_texture_filter",
       "label": "Texture filtering",
       "help": "Game: each texture as the game asks. Linear smooths them all; Nearest shows the pixels.",
@@ -756,7 +806,7 @@
     {
       "id": "gfx_scaling",
       "label": "Filter",
-      "help": "How the finished picture is stretched to the window. Sharp keeps hard pixel edges.",
+      "help": "How the finished picture is stretched to the window. Pixels keeps hard pixel edges; Sharp bilinear keeps them crisp without uneven pixels; Bicubic is smooth with firmer edges.",
       "tab": "Graphics",
       "group": "Scaling",
       "control": "dropdown",
@@ -768,9 +818,21 @@
           }
         },
         {
-          "label": "Sharp",
+          "label": "Pixels",
           "set": {
             "graphics/scaling": "\"sharp\""
+          }
+        },
+        {
+          "label": "Sharp bilinear",
+          "set": {
+            "graphics/scaling": "\"sharp_bilinear\""
+          }
+        },
+        {
+          "label": "Bicubic",
+          "set": {
+            "graphics/scaling": "\"bicubic\""
           }
         }
       ],
@@ -780,11 +842,13 @@
       "l10n": {
         "fr": {
           "label": "Filtre",
-          "help": "Comment l'image finie est étirée à la fenêtre. Net garde des bords de pixels francs.",
+          "help": "Comment l'image finie est étirée à la fenêtre. Pixels garde des bords francs ; Bilinéaire net les garde nets sans pixels inégaux ; Bicubique est lisse avec des bords plus fermes.",
           "group": "Mise à l'échelle",
           "choices": [
             "Lissée",
-            "Nette"
+            "Pixels nets",
+            "Bilinéaire net",
+            "Bicubique"
           ]
         }
       }
@@ -818,6 +882,128 @@
           "label": "Taille entière",
           "help": "Dessine l'image à un multiple exact de sa taille (bords noirs autour) : aucun pixel inégal.",
           "group": "Mise à l'échelle",
+          "choices": [
+            "Désactivé",
+            "Activé"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gfx_aa",
+      "label": "Anti-aliasing",
+      "help": "Smooths jagged edges on the finished picture (FXAA). Light on the graphics card; slightly softens the picture.",
+      "tab": "Graphics",
+      "group": "Finishing",
+      "control": "dropdown",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "graphics/anti_aliasing": "\"off\""
+          }
+        },
+        {
+          "label": "FXAA",
+          "set": {
+            "graphics/anti_aliasing": "\"fxaa\""
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/anti_aliasing": "\"off\""
+      },
+      "l10n": {
+        "fr": {
+          "label": "Anticrénelage",
+          "help": "Adoucit les bords en escalier sur l'image finie (FXAA). Léger pour la carte graphique ; adoucit un peu l'image.",
+          "group": "Finitions",
+          "choices": [
+            "Désactivé",
+            "FXAA"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gfx_sharpen",
+      "label": "Sharpening",
+      "help": "Brings back fine detail after scaling or anti-aliasing (contrast-adaptive).",
+      "tab": "Graphics",
+      "group": "Finishing",
+      "control": "dropdown",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "graphics/sharpen": "0"
+          }
+        },
+        {
+          "label": "Light",
+          "set": {
+            "graphics/sharpen": "0.35"
+          }
+        },
+        {
+          "label": "Medium",
+          "set": {
+            "graphics/sharpen": "0.65"
+          }
+        },
+        {
+          "label": "Strong",
+          "set": {
+            "graphics/sharpen": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/sharpen": "0"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Netteté",
+          "help": "Redonne du détail fin après la mise à l'échelle ou l'anticrénelage (adaptative au contraste).",
+          "group": "Finitions",
+          "choices": [
+            "Désactivée",
+            "Légère",
+            "Moyenne",
+            "Forte"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gfx_widen",
+      "label": "Widen the view",
+      "help": "With a wide picture shape: 3D scenes show more at the sides instead of being stretched. Menus and 2D screens are still stretched; things at the edges may appear suddenly.",
+      "tab": "Graphics",
+      "group": "Wide screen",
+      "control": "toggle",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "graphics/widen_view": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "graphics/widen_view": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/widen_view": "false"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Élargir le champ",
+          "help": "Avec une forme d'image large : les scènes 3D montrent plus sur les côtés au lieu d'être étirées. Les menus et écrans 2D restent étirés ; des éléments peuvent apparaître d'un coup sur les bords.",
+          "group": "Écran large",
           "choices": [
             "Désactivé",
             "Activé"

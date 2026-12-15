@@ -70,6 +70,9 @@ static void test_features_fragment() {
     CHECK(page_of(S("card_copies")) == "memory-card");
     CHECK(S("gfx_texture_filter").choices[2].set.at("graphics/texture_filter") == "\"nearest\"" && S("gfx_anisotropy").choices[4].set.at("graphics/anisotropy") == "16");
     CHECK(S("gfx_integer").style == ChoiceStyle::Toggle && S("gfx_scaling").defaults.at("graphics/scaling") == "\"smooth\"");
+    CHECK(S("gfx_internal_scale").choices.size() == 4 && S("gfx_internal_scale").choices[3].set.at("graphics/internal_scale") == "4");
+    CHECK(S("gfx_scaling").choices[3].set.at("graphics/scaling") == "\"bicubic\"" && S("gfx_aa").choices[1].set.at("graphics/anti_aliasing") == "\"fxaa\"");
+    CHECK(S("gfx_sharpen").choices[3].set.at("graphics/sharpen") == "1" && S("gfx_widen").style == ChoiceStyle::Toggle);
     CHECK(S("speed_fast").choices.size() == 4 && S("speed_fast").choices[3].set.at("speed/fast") == "8");
     CHECK(S("speed_slow").choices[2].set.at("speed/slow") == "0.1");
     CHECK(S("speed_audio").style == ChoiceStyle::Toggle && S("speed_audio").defaults.at("speed/audio") == "true");
@@ -81,9 +84,9 @@ static void test_features_fragment() {
     CHECK(S("capture_quality").choices[1].set.at("capture/video_crf") == "23");
     // Every setting of the fragment is translated.
     size_t first = 0;
-    while (first < base.settings.size() && base.settings[first].id != "gfx_texture_filter") ++first;
-    CHECK(first + 12 <= base.settings.size() && base.settings[first + 11].id == "card_copies");  // the fragment's 12 settings, in a row
-    for (size_t i = first; i < first + 12 && i < base.settings.size(); ++i) {
+    while (first < base.settings.size() && base.settings[first].id != "gfx_internal_scale") ++first;
+    CHECK(first + 16 <= base.settings.size() && base.settings[first + 15].id == "card_copies");  // the fragment's 16 settings, in a row
+    for (size_t i = first; i < first + 16 && i < base.settings.size(); ++i) {
         const Setting& s = base.settings[i];
         const auto fr = s.l10n.find("fr");
         CHECK(fr != s.l10n.end() && !fr->second.label.empty() && !fr->second.help.empty() && !fr->second.group.empty());
@@ -96,8 +99,9 @@ static void test_features_fragment() {
 static void test_merged_manifest() {
     const Manifest m = parse_ok(slurp(fs::path(TOREC_FIXTURES_DIR) / "synced.json"));  // unsynced.json + both fragments
     CHECK((ids_of(m) == std::vector<std::string>{"aspect", "fullscreen", "vsync", "stats", "overlay_scale", "volume", "device", "glyphs",
-                                                 "stick_deadzone", "overlay_language", "keyboard", "gamepad", "gfx_texture_filter",
-                                                 "gfx_anisotropy", "gfx_scaling", "gfx_integer", "speed_fast", "speed_slow",
+                                                 "stick_deadzone", "overlay_language", "keyboard", "gamepad", "gfx_internal_scale",
+                                                 "gfx_texture_filter", "gfx_anisotropy", "gfx_scaling", "gfx_integer", "gfx_aa", "gfx_sharpen",
+                                                 "gfx_widen", "speed_fast", "speed_slow",
                                                  "speed_audio", "speed_keys", "speed_pad", "capture_keys", "capture_quality", "card_copies",
                                                  "language"}));  // the game's own entry stays after
     CHECK(find_setting(m, "volume").slider.max == 1);  // the fragment replaced the game's older entry of the same id
