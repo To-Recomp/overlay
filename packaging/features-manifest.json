@@ -431,6 +431,56 @@
       }
     },
     {
+      "id": "gfx_interpolation",
+      "label": "Frame interpolation",
+      "help": "Shows extra pictures between the game's frames (made from two frames) for a smoother motion on a fast display: x2 on a 120 Hz screen, x3 on 180 Hz... With V-Sync on it is limited to what the screen can show. Adds one frame of delay and uses the graphics card. Off while fast-forwarding.",
+      "tab": "Graphics",
+      "group": "Frame rate",
+      "control": "dropdown",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "graphics/frame_interpolation": "1"
+          }
+        },
+        {
+          "label": "x2",
+          "set": {
+            "graphics/frame_interpolation": "2"
+          }
+        },
+        {
+          "label": "x3",
+          "set": {
+            "graphics/frame_interpolation": "3"
+          }
+        },
+        {
+          "label": "x4",
+          "set": {
+            "graphics/frame_interpolation": "4"
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/frame_interpolation": "1"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Interpolation d'images",
+          "help": "Montre des images supplémentaires entre celles du jeu (faites à partir de deux images) pour un mouvement plus fluide sur un écran rapide : x2 sur 120 Hz, x3 sur 180 Hz... Avec la V-Sync, limité à ce que l'écran peut afficher. Ajoute une image de délai et sollicite la carte graphique. Désactivée pendant l'avance rapide.",
+          "group": "Cadence",
+          "choices": [
+            "Désactivée",
+            "x2",
+            "x3",
+            "x4"
+          ]
+        }
+      }
+    },
+    {
       "id": "gfx_widen",
       "label": "Widen the view",
       "help": "With a wide picture shape: 3D scenes show more at the sides and the HUD and menus keep their 4:3 shape instead of being stretched. Full-width effects (fades) may stop short of the sides; things at the edges may appear suddenly.",
