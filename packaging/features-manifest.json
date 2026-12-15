@@ -325,7 +325,7 @@
     {
       "id": "gfx_widen",
       "label": "Widen the view",
-      "help": "With a wide picture shape: 3D scenes show more at the sides instead of being stretched. Menus and 2D screens are still stretched; things at the edges may appear suddenly.",
+      "help": "With a wide picture shape: 3D scenes show more at the sides and the HUD and menus keep their 4:3 shape instead of being stretched. Full-width effects (fades) may stop short of the sides; things at the edges may appear suddenly.",
       "tab": "Graphics",
       "group": "Wide screen",
       "control": "toggle",
@@ -349,7 +349,7 @@
       "l10n": {
         "fr": {
           "label": "Élargir le champ",
-          "help": "Avec une forme d'image large : les scènes 3D montrent plus sur les côtés au lieu d'être étirées. Les menus et écrans 2D restent étirés ; des éléments peuvent apparaître d'un coup sur les bords.",
+          "help": "Avec une forme d'image large : les scènes 3D montrent plus sur les côtés, le HUD et les menus gardent leur forme 4:3 au lieu d'être étirés. Les effets pleine largeur (fondus) peuvent s'arrêter avant les côtés ; des éléments peuvent apparaître d'un coup sur les bords.",
           "group": "Écran large",
           "choices": [
             "Désactivé",
