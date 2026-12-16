@@ -46,6 +46,21 @@ struct HostSection {
     bool first = false;  // shown before the manifest's settings of the page (actions the player comes for) instead of after them
 };
 
+// What a runtime adds to the detailed statistics, next to what the overlay measures itself (the frame rate, the frame time, the graph of the last frames and the
+// lowest frame rates): the rate of its own frames when the pictures shown are more than that, the size of the picture it draws, and rows of figures (the load of
+// the processor and the graphics card, the memory...). The texts are in the overlay's language: the host writes them.
+struct HostStat {
+    std::string label;
+    std::string value;
+    float fraction = -1.0f;  // 0..1: a bar under the row (a load); negative: none
+};
+
+struct HostStats {
+    double game_fps = 0.0;  // the runtime's own frames a second; 0 = same as the pictures shown
+    std::string render;     // "2560x2112 > 3440x1440": what is drawn, then what the window shows; empty = not shown
+    std::vector<HostStat> rows;
+};
+
 class Host {
 public:
     virtual ~Host() = default;
@@ -84,6 +99,9 @@ public:
 
     // The pad's Guide button (or a combination) was pressed since the last call: toggles the overlay.
     virtual bool take_toggle_request() { return false; }
+
+    // The detailed statistics ask for the runtime's figures about four times a second while they are shown; false = it has none.
+    virtual bool stats(HostStats& /*out*/) { return false; }
 
     // Quit page: the user asked to end the program.
     virtual void quit() {}
