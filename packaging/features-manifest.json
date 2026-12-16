@@ -433,7 +433,7 @@
     {
       "id": "gfx_interpolation",
       "label": "Frame interpolation",
-      "help": "Fills the screen's refresh rate with pictures made from two frames of the game, for a smoother motion. Pick the rate of this screen (the list is what it can show; the game itself runs at 60). Adds one frame of delay and uses the graphics card. With V-Sync on, it cannot go above the screen's current rate; it is off while fast-forwarding.",
+      "help": "Fills the screen's refresh rate with pictures made from two frames of the game, for a smoother motion. Pick the rate of this screen (the game itself runs at 60). Adds one frame of delay and uses the graphics card. With V-Sync on, it cannot go above the screen's current rate; it is off while fast-forwarding.",
       "tab": "Graphics",
       "group": "Frame rate",
       "text": {
@@ -450,7 +450,7 @@
       "l10n": {
         "fr": {
           "label": "Interpolation d'images",
-          "help": "Remplit la fréquence de l'écran avec des images faites à partir de deux images du jeu, pour un mouvement plus fluide. Choisis la fréquence de cet écran (la liste est ce qu'il sait afficher ; le jeu tourne à 60). Ajoute une image de délai et sollicite la carte graphique. Avec la V-Sync, ne dépasse pas la fréquence actuelle de l'écran ; désactivée pendant l'avance rapide.",
+          "help": "Remplit la fréquence de l'écran avec des images faites à partir de deux images du jeu, pour un mouvement plus fluide. Choisis la fréquence de cet écran (le jeu tourne à 60). Ajoute une image de délai et sollicite la carte graphique. Avec la V-Sync, ne dépasse pas la fréquence actuelle de l'écran ; désactivée pendant l'avance rapide.",
           "group": "Cadence",
           "empty_label": "Désactivée"
         }
