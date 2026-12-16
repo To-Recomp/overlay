@@ -67,8 +67,11 @@ namespace torecomp::overlay::str {
     X(no_files, "No configuration file is declared: nothing is saved.",                                                     \
       "Aucun fichier de configuration n'est déclaré : rien n'est enregistré.")                                              \
     X(fps_fmt, "%.0f FPS", "%.0f i/s")                                                                                      \
-    X(frame_fmt, "%.1f ms", "%.1f ms")                                                                                      \
-    X(low_fmt, "1%% low %.0f", "1 %% bas %.0f")
+    X(fps_unit, "fps", "i/s")                                                                                               \
+    X(stats_render, "Render", "Rendu")                                                                                      \
+    X(stats_low1, "1% low", "1 % bas")                                                                                      \
+    X(stats_low01, "0.1% low", "0,1 % bas")                                                                                 \
+    X(stats_longest, "Longest", "Plus long")
 
 enum class Id {
 #define X(name, en, fr) name,

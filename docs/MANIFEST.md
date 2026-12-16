@@ -156,7 +156,7 @@ Merges the fragments into a game's manifest: the fragments' `config` and `settin
 
 Beyond showing and editing rows, the overlay reads four keys, by convention, so a game that wants them keeps these names. All are read with `Instance::raw`, which falls back to the manifest's default.
 
-- `main` config, `video/stats`: `"fps"` shows the frame rate over the game (`Overlay::draw(..., game_fps)`), `"detailed"` adds the frame time and the worst frames; anything else (`"off"`) hides it.
+- `main` config, `video/stats`: `"fps"` shows the frame rate over the game (`Overlay::draw(..., game_fps)`), `"detailed"` adds the frame time, a graph of the last frames, the lowest frame rates and the program's own figures (`Host::stats()`); anything else (`"off"`) hides it.
 - `main` config, `overlay/language`: `"en"` (default) or `"fr"`, the language of the overlay's own texts and of the `l10n` entries.
 - `main` config, `overlay/scale`: 0.75 to 1.5 (default 1), multiplies the size of the panel and of the statistics.
 - `input` config, `glyphs`: which controller's button names the overlay shows (`GameCube`, `Xbox`, `Nintendo`, `PlayStation`).

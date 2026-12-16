@@ -93,6 +93,16 @@ public:
     }
     bool can_restart() override { return demo; }
     void restart() override { std::printf("restart\n"); }
+    // --demo: sample figures for the detailed statistics (`video/stats` = "detailed" in the main config).
+    bool stats(ov::HostStats& out) override {
+        if (!demo) return false;
+        out.game_fps = 60.0;
+        out.render = "2560x2112 > 3440x1440";
+        out.rows = {{"GPU", "62% · 4.1 ms", 0.62f},     {"CPU", "34% · PC 21%", 0.34f}, {"Busiest thread", "gp-render 91%", 0.91f},
+                    {"RAM", "3.4 GB", -1.0f},           {"VRAM", "6.2 GB / 16.0 GB", 0.39f}, {"Draw calls", "412 / frame", -1.0f},
+                    {"Textures kept", "1873", -1.0f},   {"Interpolation", "x2.4 (144 Hz)", -1.0f}};
+        return true;
+    }
 
     std::vector<ov::HostSection> sections(const std::string& page) override {
         using Kind = ov::HostRow::Kind;

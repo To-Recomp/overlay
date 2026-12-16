@@ -68,7 +68,7 @@ The mouse works too: moving over a row focuses it, clicking acts on what is unde
 
 ## Statistics
 
-The `video/stats` key of the main config (the `stats` row of the Video page) picks `off`, `fps` or `detailed`. The overlay then draws a small card at the top left, also while it is closed: the frame rate (`game_fps`); in the detailed view also the average frame time and the frame rate of the worst 1 % of the last 240 frames (measured between the calls to `Overlay::draw`).
+The `video/stats` key of the main config (the `stats` row of the Video page) picks `off`, `fps` or `detailed`. The overlay then draws a small card at the top left, also while it is closed: the frame rate (`game_fps`); in the detailed view a larger card: the frame rate and frame time (with the runtime's own frame rate in brackets when it differs), the size of the picture drawn and shown, a graph of the last 120 frames (a frame well above the mean in the warning colour), the 1 % low, 0.1 % low and longest frame of the last 1024 frames (measured between the calls to `Overlay::draw`), and the rows the program gives through `Host::stats()` (`HostStats`: processor, graphics card, memory...; a row may carry a bar for a load). The program is asked about four times a second; a program with no figures returns false and the card has only what the overlay measures.
 
 ## Language and size
 

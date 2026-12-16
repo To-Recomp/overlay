@@ -196,8 +196,13 @@ struct State {
     int scroll_delta = 0;         // pages without rows: Up / Down scroll
     float scroll_y = 0.0f, scroll_max = 0.0f;  // of the page, for the scrollbar
 
-    std::array<float, 240> frame_times{};  // seconds, a ring, for the detailed statistics
+    std::array<float, 1024> frame_times{};  // seconds, a ring, for the detailed statistics
     size_t frames = 0;
+    // The detailed statistics: the host's figures and the lowest frame rates of the ring, refreshed about four times a second.
+    HostStats host_stats;
+    bool host_stats_ok = false;
+    double stats_at = -1.0;
+    float low1_s = 0.0f, low01_s = 0.0f, longest_s = 0.0f, mean_s = 0.0f;  // frame times: the 99th and 99.9th percentile, the longest, the mean
     int menu_opened_frame = -1;   // the frame the menu / dialog opened on: the click or key that opened it must not also act in it
     int modal_opened_frame = -1;
 };
@@ -1615,34 +1620,134 @@ void draw_panel() {
     draw_dialog(display);
 }
 
-// The statistics over the game: the frame rate, and in the detailed view the frame time and the worst frames.
+// The ring's frames, oldest first: `count` of them (at most the ring's size).
+size_t ring_count() { return std::min(g.frames, g.frame_times.size()); }
+float ring_at(size_t age_from_oldest, size_t count) {
+    const size_t newest = g.frames - 1;
+    return g.frame_times[(newest - (count - 1 - age_from_oldest)) % g.frame_times.size()];
+}
+
+// The lowest frame rates of the ring and the host's figures, four times a second.
+void refresh_detailed_stats() {
+    const double now = ImGui::GetTime();
+    if (g.stats_at >= 0.0 && now - g.stats_at < 0.25) return;
+    g.stats_at = now;
+    g.host_stats = HostStats{};
+    g.host_stats_ok = g.host && g.host->stats(g.host_stats);
+    const size_t n = ring_count();
+    if (n == 0) return;
+    std::vector<float> sorted(g.frame_times.begin(), g.frame_times.begin() + static_cast<std::ptrdiff_t>(n));  // the ring's order does not matter here
+    std::sort(sorted.begin(), sorted.end());
+    float sum = 0.0f;
+    for (float t : sorted) sum += t;
+    g.mean_s = sum / float(n);
+    g.low1_s = sorted[std::min(n - 1, static_cast<size_t>(float(n) * 0.99f))];
+    g.low01_s = sorted[std::min(n - 1, static_cast<size_t>(float(n) * 0.999f))];
+    g.longest_s = sorted[n - 1];
+}
+
+// The statistics over the game: the frame rate, and in the detailed view the frame time, the graph of the last frames, the lowest frame rates and the figures
+// the host gives (processor, graphics card, memory...).
 void draw_stats(double fps) {
     const float u = g.hud_u;
     ImDrawList* fg = ImGui::GetForegroundDrawList();
-    char lines[3][48];
-    int count = 1;
-    std::snprintf(lines[0], sizeof(lines[0]), tr(Id::fps_fmt), fps);
-    if (g.stats_mode == 2) {
-        const size_t n = std::min(g.frames, g.frame_times.size());
-        if (n > 0) {
-            std::vector<float> sorted(g.frame_times.begin(), g.frame_times.begin() + static_cast<std::ptrdiff_t>(n));  // the ring's order does not matter here
-            float sum = 0.0f;
-            for (float t : sorted) sum += t;
-            std::sort(sorted.begin(), sorted.end());
-            const float worst = sorted[std::min(n - 1, static_cast<size_t>(float(n) * 0.99f))];
-            std::snprintf(lines[1], sizeof(lines[1]), tr(Id::frame_fmt), double(sum / float(n)) * 1000.0);
-            std::snprintf(lines[2], sizeof(lines[2]), tr(Id::low_fmt), worst > 0.0f ? double(1.0f / worst) : 0.0);
-            count = 3;
+    const Palette& pal = th::palette();
+    if (g.stats_mode != 2 || ring_count() == 0) {
+        char line[48];
+        std::snprintf(line, sizeof(line), tr(Id::fps_fmt), fps);
+        const float size = th::tok::font_control * u, pad = 10.0f * u;
+        const float w = th::text_width(th::semibold(), size, line);
+        const ImVec2 min(8.0f * u, 8.0f * u), max(min.x + w + 2.0f * pad, min.y + size + 2.0f * pad);
+        fg->AddRectFilled(min, max, th::u32(pal.bg, 0.8f), th::tok::radius_md * u);
+        fg->AddRect(min, max, th::u32(pal.border), th::tok::radius_md * u, 0, std::max(1.0f, u));
+        th::text(fg, th::semibold(), size, ImVec2(min.x + pad, min.y + pad), text_color(), line);
+        return;
+    }
+    refresh_detailed_stats();
+    const float big = 30.0f * u, size = th::tok::font_caption * u, pad = 12.0f * u, gap = 5.0f * u;
+    const float width = 270.0f * u, inner = width - 2.0f * pad;
+    const ImVec2 min(8.0f * u, 8.0f * u);
+    const float x0 = min.x + pad, x1 = min.x + width - pad;
+    const float row = size + gap;
+    const int host_rows = g.host_stats_ok ? int(g.host_stats.rows.size()) : 0;
+    const bool has_render = g.host_stats_ok && !g.host_stats.render.empty();
+    const float graph_h = 38.0f * u;
+    const float height = pad + big + gap + (has_render ? row : 0.0f) + graph_h + gap * 2.0f + 3.0f * row + (host_rows > 0 ? gap + float(host_rows) * (row + 3.0f * u) : 0.0f) + pad - gap;
+    const ImVec2 max(min.x + width, min.y + height);
+    fg->AddRectFilled(min, max, th::u32(pal.bg, 0.82f), th::tok::radius_md * u);
+    fg->AddRect(min, max, th::u32(pal.border), th::tok::radius_md * u, 0, std::max(1.0f, u));
+
+    char buf[96];
+    float y = min.y + pad;
+    // The rate and the frame time (the rate of the game's own frames in brackets when the pictures shown are more).
+    std::snprintf(buf, sizeof(buf), "%.0f", fps);
+    th::text(fg, th::semibold(), big, ImVec2(x0, y), text_color(), buf);
+    float xt = x0 + th::text_width(th::semibold(), big, buf) + 6.0f * u;
+    const double game = g.host_stats_ok ? g.host_stats.game_fps : 0.0;
+    if (game > 0.0 && std::abs(game - fps) > 1.5)
+        std::snprintf(buf, sizeof(buf), "(%.0f) %s", game, tr(Id::fps_unit));
+    else
+        std::snprintf(buf, sizeof(buf), "%s", tr(Id::fps_unit));
+    th::text(fg, th::regular(), size, ImVec2(xt, y + big - size - 3.0f * u), muted_color(), buf);
+    std::snprintf(buf, sizeof(buf), "%.1f ms", fps > 0.0 ? 1000.0 / fps : 0.0);
+    th::text(fg, th::regular(), size, ImVec2(x1 - th::text_width(th::regular(), size, buf), y + big - size - 3.0f * u), muted_color(), buf);
+    y += big + gap;
+
+    if (has_render) {
+        th::text(fg, th::regular(), size, ImVec2(x0, y), muted_color(), tr(Id::stats_render));
+        const std::string r = th::fit(th::regular(), size, g.host_stats.render.c_str(), inner - 70.0f * u);
+        th::text(fg, th::regular(), size, ImVec2(x1 - th::text_width(th::regular(), size, r.c_str()), y), text_color(), r.c_str());
+        y += row;
+    }
+
+    // The graph: the last frames, oldest on the left; a frame well above the mean is in the warning colour.
+    const size_t bars = std::min<size_t>(ring_count(), 120);
+    const ImVec2 gmin(x0, y), gmax(x1, y + graph_h);
+    fg->AddRectFilled(gmin, gmax, th::u32(pal.surface, 0.9f), 4.0f * u);
+    if (bars > 0) {
+        const size_t n = ring_count();
+        const float ref = std::max(g.mean_s * 2.5f, 1.0f / 240.0f);
+        const float bw = inner / 120.0f;
+        for (size_t i = 0; i < bars; ++i) {
+            const float t = ring_at(n - bars + i, n);
+            const float h = std::min(t / ref, 1.0f) * (graph_h - 2.0f * u);
+            const float bx = gmax.x - float(bars - i) * bw;
+            fg->AddRectFilled(ImVec2(bx, gmax.y - 1.0f * u - h), ImVec2(bx + std::max(bw - 0.5f * u, 1.0f), gmax.y - 1.0f * u),
+                              th::u32(t > g.mean_s * 1.5f ? pal.warning : pal.accent, 0.9f));
         }
     }
-    const float size = th::tok::font_control * u, pad = 10.0f * u, gap = 3.0f * u;
-    float w = 0.0f;
-    for (int i = 0; i < count; ++i) w = std::max(w, th::text_width(th::semibold(), size, lines[i]));
-    const ImVec2 min(8.0f * u, 8.0f * u), max(min.x + w + 2.0f * pad, min.y + float(count) * (size + gap) - gap + 2.0f * pad);
-    fg->AddRectFilled(min, max, th::u32(th::palette().bg, 0.8f), th::tok::radius_md * u);
-    fg->AddRect(min, max, th::u32(th::palette().border), th::tok::radius_md * u, 0, std::max(1.0f, u));
-    for (int i = 0; i < count; ++i)
-        th::text(fg, th::semibold(), size, ImVec2(min.x + pad, min.y + pad + float(i) * (size + gap)), i == 0 ? text_color() : muted_color(), lines[i]);
+    y += graph_h + gap;
+    th::divider(fg, x0, x1, y, u);
+    y += gap;
+
+    // The lowest frame rates: label, rate, frame time.
+    const std::pair<Id, float> lows[] = {{Id::stats_low1, g.low1_s}, {Id::stats_low01, g.low01_s}, {Id::stats_longest, g.longest_s}};
+    for (const auto& [id, t] : lows) {
+        th::text(fg, th::regular(), size, ImVec2(x0, y), muted_color(), tr(id));
+        std::snprintf(buf, sizeof(buf), "%.0f %s", t > 0.0f ? 1.0 / t : 0.0, tr(Id::fps_unit));
+        th::text(fg, th::regular(), size, ImVec2(x0 + inner * 0.58f - th::text_width(th::regular(), size, buf), y), text_color(), buf);
+        std::snprintf(buf, sizeof(buf), "%.1f ms", double(t) * 1000.0);
+        th::text(fg, th::regular(), size, ImVec2(x1 - th::text_width(th::regular(), size, buf), y), text_color(), buf);
+        y += row;
+    }
+
+    if (host_rows > 0) {
+        y += 0.0f;
+        th::divider(fg, x0, x1, y - gap * 0.5f, u);
+        y += gap * 0.5f;
+        for (const HostStat& s : g.host_stats.rows) {
+            th::text(fg, th::regular(), size, ImVec2(x0, y), muted_color(), s.label.c_str());
+            const std::string v = th::fit(th::regular(), size, s.value.c_str(), inner - th::text_width(th::regular(), size, s.label.c_str()) - 8.0f * u);
+            th::text(fg, th::regular(), size, ImVec2(x1 - th::text_width(th::regular(), size, v.c_str()), y), text_color(), v.c_str());
+            if (s.fraction >= 0.0f) {
+                const float by = y + size + 1.0f * u;
+                fg->AddRectFilled(ImVec2(x0, by), ImVec2(x1, by + 2.0f * u), th::u32(pal.border, 0.9f));
+                const float f = std::min(s.fraction, 1.0f);
+                fg->AddRectFilled(ImVec2(x0, by), ImVec2(x0 + inner * f, by + 2.0f * u), th::u32(f > 0.9f ? pal.warning : pal.accent));
+            }
+            y += row + 3.0f * u;
+        }
+    }
 }
 
 bool is_gamepad_event(uint32_t t) {
