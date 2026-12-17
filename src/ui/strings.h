@@ -68,6 +68,7 @@ namespace torecomp::overlay::str {
       "Aucun fichier de configuration n'est déclaré : rien n'est enregistré.")                                              \
     X(fps_fmt, "%.0f FPS", "%.0f i/s")                                                                                      \
     X(fps_unit, "fps", "i/s")                                                                                               \
+    X(bindings_hint, "Click a button, then press the new input (Esc cancels). Right-click a button to clear it.", "Cliquez sur un bouton, puis appuyez sur la nouvelle entrée (Échap annule). Clic droit sur un bouton pour l'effacer.") \
     X(stats_render, "Render", "Rendu")                                                                                      \
     X(stats_low1, "1% low", "1 % bas")                                                                                      \
     X(stats_low01, "0.1% low", "0,1 % bas")                                                                                 \

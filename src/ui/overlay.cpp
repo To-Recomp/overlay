@@ -727,9 +727,9 @@ std::string bound_text(const std::vector<std::string>& names, bool pad) {
 
 // One row per action: its name, what it is bound to under it, and at the right one Edit button per bound name (Add for
 // a free slot) and Clear. On the focused row Left / Right move between the buttons, A acts.
-// The bindings of one group (a keyboard setting and a gamepad one: `icon`, same `group`) as a single list: one row a control, and on it, side by side, the
-// inputs of each device as buttons showing their names (a free slot is a "+"). A click on a button waits for the next input to put there (Esc cancels); a
-// right click clears that input; Clear empties the control on every device.
+// The bindings of one group (a keyboard setting and a gamepad one: `icon`, same `group`) as a single list: one row a control, and on it, side by side, one
+// button a device showing the input (several, if the file holds several, shown together). A click waits for the next input, which replaces what was there
+// (Esc cancels); a right click clears it.
 void draw_merged_bindings(const std::vector<int>& members, bool on) {
     const float u = g.u;
     // The controls, in the order the first setting lists them, then those only the next ones have; matched by their English label.
@@ -737,18 +737,18 @@ void draw_merged_bindings(const std::vector<int>& members, bool on) {
     for (const int idx : members)
         for (const BindingAction& a : setting(idx).bindings.actions)
             if (std::find(labels.begin(), labels.end(), a.label) == labels.end()) labels.push_back(a.label);
-    const float slot_w = 104.0f * u, icon_w = 30.0f * u, gap = th::tok::space_sm * u;  // fixed widths: the devices line up from one row to the next
+    const float button_w = 150.0f * u, icon_w = 30.0f * u, gap = th::tok::space_sm * u;  // fixed widths: the devices line up from one row to the next
     for (size_t li = 0; li < labels.size(); ++li) {
-        struct Slot {
-            int setting, action, slot;
-            bool pad, bound, shown;  // shown: the input, or the "+" after the last one; the other slots are only room, so that the columns line up
+        struct Device {
+            int setting, action;
+            bool pad, bound;
             std::string text;
+            th::Icon icon;
         };
-        std::vector<Slot> slots;
-        std::vector<std::pair<size_t, th::Icon>> device_first;  // the first slot of each device, with its icon
+        std::vector<Device> devices;
         std::string row_label;
-        bool any_bound = false, waiting_here = false;
-        std::string waiting_pad;
+        bool waiting_here = false;
+        std::string waiting_text;
         for (const int idx : members) {
             const Setting& s = setting(idx);
             int a = -1;
@@ -758,93 +758,53 @@ void draw_merged_bindings(const std::vector<int>& members, bool on) {
             if (row_label.empty()) row_label = action_label(s, static_cast<size_t>(a));
             const bool pad = s.bindings.actions[static_cast<size_t>(a)].pad;
             const std::vector<std::string> names = g.instance->keys(s, s.bindings.actions[static_cast<size_t>(a)]);
-            const int max = std::max(1, s.bindings.max);
-            device_first.push_back({slots.size(), s.icon == "keyboard" ? th::Icon::Keyboard : th::Icon::Gamepad});
-            for (int slot = 0; slot < max; ++slot) {
-                const bool bound = slot < static_cast<int>(names.size());
-                const bool shown = slot <= static_cast<int>(names.size());
-                const bool wait = g.cap.active && g.cap.setting == idx && g.cap.action == a && g.cap.slot == slot;
-                waiting_here = waiting_here || wait;
-                if (wait) waiting_pad = pad ? tr(Id::press_pad) : tr(Id::press_key);
-                std::string text = wait ? tr(Id::press_pad_short) : bound ? (pad ? pad_display_name(names[static_cast<size_t>(slot)], g.glyphs) : names[static_cast<size_t>(slot)]) : "+";
-                text = th::fit(th::semibold(), th::tok::font_control * u * 0.9f, text.c_str(), slot_w - 20.0f * u);
-                slots.push_back(Slot{idx, a, slot, pad, bound, shown, std::move(text)});
-            }
-            any_bound = any_bound || !names.empty();
+            const bool wait = g.cap.active && g.cap.setting == idx && g.cap.action == a;
+            waiting_here = waiting_here || wait;
+            if (wait) waiting_text = pad ? tr(Id::press_pad) : tr(Id::press_key);
+            std::string text = wait ? tr(Id::press_pad_short) : names.empty() ? "-" : bound_text(names, pad);
+            text = th::fit(th::semibold(), th::tok::font_control * u * 0.9f, text.c_str(), button_w - 20.0f * u);
+            devices.push_back(Device{idx, a, pad, !names.empty(), std::move(text), s.icon == "keyboard" ? th::Icon::Keyboard : th::Icon::Gamepad});
         }
-        const std::string clear_label = tr(Id::clear);
-        const float clear_w = th::button_width(clear_label.c_str(), u);
-        float total = clear_w + gap + float(slots.size()) * (slot_w + gap) + float(device_first.size()) * (icon_w + gap);
-        const std::string help = waiting_here ? waiting_pad + "  " + tr(Id::press_hint) : std::string();
-        RowFrame r = row_begin(row_label, help, on, total - gap, true, waiting_here ? th::u32(th::palette().accent) : 0);
+        const float total = float(devices.size()) * (button_w + icon_w + gap * 2.0f) - gap;
+        const std::string help = waiting_here ? waiting_text + "  " + tr(Id::press_hint) : std::string();
+        RowFrame r = row_begin(row_label, help, on, total, true, waiting_here ? th::u32(th::palette().accent) : 0);
         const bool here = row_focused();
-        int count = any_bound ? 1 : 0;
-        for (const Slot& sl : slots) count += sl.shown ? 1 : 0;
+        const int count = static_cast<int>(devices.size());
         int dir = 0;
         if (here && take_adjust(dir)) g.nav_col = std::clamp(g.nav_col + dir, 0, std::max(0, count - 1));
         const bool act = here && take_activate();
-        float right = r.x1;
         const float h = th::tok::control_h * u;
         const float top = r.top + (r.h - h) * 0.5f;
-        // The focus walks the shown buttons left to right; Clear is the last.
-        std::vector<int> focus_of(slots.size(), -1);
-        for (size_t k = 0, n = 0; k < slots.size(); ++k)
-            if (slots[k].shown) focus_of[k] = static_cast<int>(n++);
-        // Drawn from the right: Clear (its room kept when there is nothing to clear), then the slots last to first, each device's pictogram before its first slot.
-        if (!any_bound) right -= clear_w + gap;
-        if (any_bound) {
+        float right = r.x1;
+        for (int k = count; k-- > 0;) {  // from the right: the last device first, its pictogram before its button
+            const Device& dv = devices[static_cast<size_t>(k)];
+            const Setting& s = setting(dv.setting);
+            const BindingAction& action = s.bindings.actions[static_cast<size_t>(dv.action)];
             bool hot = false;
             char id[48];
-            std::snprintf(id, sizeof(id), "mclear%zu", li);
-            const ImVec2 min(right - clear_w, top), max(right, top + h);
+            std::snprintf(id, sizeof(id), "mbind%zu_%d", li, k);
+            const ImVec2 min(right - button_w, top), max(right, top + h);
             const bool clicked = on && hit(id, min, max, &hot);
-            th::button(dl(), min, max, clear_label.c_str(), th::ButtonStyle::Secondary, hot, r.focus && g.nav_col == count - 1, on, u);
-            right -= clear_w + gap;
-            if (clicked || (act && g.nav_col == count - 1)) {
-                if (g.cap.active) cancel_capture();
-                for (const int idx : members) {
-                    const Setting& s = setting(idx);
-                    for (const BindingAction& a : s.bindings.actions)
-                        if (a.label == labels[li]) write_keys(s, a, {});
-                }
-            }
-        }
-        for (size_t k = slots.size(); k-- > 0;) {
-            const Slot& sl = slots[k];
-            const Setting& s = setting(sl.setting);
-            const BindingAction& action = s.bindings.actions[static_cast<size_t>(sl.action)];
-            bool hot = false;
-            char id[48];
-            std::snprintf(id, sizeof(id), "mbind%zu_%zu", li, k);
-            const ImVec2 min(right - slot_w, top), max(right, top + h);
-            const bool clicked = sl.shown && on && hit(id, min, max, &hot);
-            const bool right_click = sl.shown && on && hot && sl.bound && ImGui::IsMouseClicked(ImGuiMouseButton_Right);
-            const bool waiting = g.cap.active && g.cap.setting == sl.setting && g.cap.action == sl.action && g.cap.slot == sl.slot;
-            const bool focused_here = r.focus && g.nav_col == focus_of[k];
-            if (sl.shown) th::button(dl(), min, max, sl.text.c_str(), waiting ? th::ButtonStyle::Primary : th::ButtonStyle::Secondary, hot, focused_here, on, u);
-            right -= slot_w + gap;
-            if (!sl.shown) {
-                for (const auto& [first, icon] : device_first)
-                    if (first == k) {
-                        th::icon(dl(), icon, ImVec2(right - icon_w * 0.5f + gap * 0.5f, top + h * 0.5f), 20.0f * u, th::u32(th::palette().text_muted));
-                        right -= icon_w + gap;
-                    }
-                continue;
-            }
+            const bool right_click = on && hot && dv.bound && ImGui::IsMouseClicked(ImGuiMouseButton_Right);
+            const bool waiting = g.cap.active && g.cap.setting == dv.setting && g.cap.action == dv.action;
+            th::button(dl(), min, max, dv.text.c_str(), waiting ? th::ButtonStyle::Primary : th::ButtonStyle::Secondary, hot, r.focus && g.nav_col == k, on, u);
+            th::icon(dl(), dv.icon, ImVec2(min.x - gap - icon_w * 0.5f, top + h * 0.5f), 20.0f * u, th::u32(th::palette().text_muted));
+            right = min.x - gap - icon_w - gap;
             if (right_click) {
-                std::vector<std::string> names = g.instance->keys(s, action);
-                if (sl.slot < static_cast<int>(names.size())) names.erase(names.begin() + sl.slot);
                 if (g.cap.active) cancel_capture();
-                write_keys(s, action, names);
-            } else if (clicked || (act && g.nav_col == focus_of[k])) {
-                if (waiting) cancel_capture();
-                else start_capture(sl.setting, sl.action, sl.slot, sl.pad);
-            }
-            for (const auto& [first, icon] : device_first)
-                if (first == k) {
-                    th::icon(dl(), icon, ImVec2(right - icon_w * 0.5f + gap * 0.5f, top + h * 0.5f), 20.0f * u, th::u32(th::palette().text_muted));
-                    right -= icon_w + gap;
+                write_keys(s, action, {});
+            } else if (clicked || (act && g.nav_col == k)) {
+                if (waiting) {
+                    cancel_capture();
+                } else {
+                    std::vector<std::string> names = g.instance->keys(s, action);
+                    if (names.size() > 1) {  // one input a device: the new one replaces them all
+                        names.resize(1);
+                        write_keys(s, action, names);
+                    }
+                    start_capture(dv.setting, dv.action, 0, dv.pad);
                 }
+            }
         }
         row_end(r);
     }
@@ -1321,6 +1281,7 @@ void page_settings(const Page& page) {
             draw_merged_bindings(members, g.enabled[static_cast<size_t>(idx)] != 0);
             ImGui::PopID();
             section_end();
+            section_note(tr(Id::bindings_hint));
             open = false;
             prev_bindings = true;
             continue;
