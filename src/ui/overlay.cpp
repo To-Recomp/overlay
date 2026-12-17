@@ -737,19 +737,35 @@ void draw_merged_bindings(const std::vector<int>& members, bool on) {
     for (const int idx : members)
         for (const BindingAction& a : setting(idx).bindings.actions)
             if (std::find(labels.begin(), labels.end(), a.label) == labels.end()) labels.push_back(a.label);
-    const float button_w = 150.0f * u, icon_w = 30.0f * u, gap = th::tok::space_sm * u;  // fixed widths: the devices line up from one row to the next
+    const float button_w = 150.0f * u, gap = th::tok::space_sm * u;  // fixed widths: a device's column is the same on every row
+    const int columns = static_cast<int>(members.size());
+    const auto column_right = [&](float x1, int column) { return x1 - float(columns - 1 - column) * (button_w + gap); };
+    // The pictogram of each device once, at the head of its column.
+    {
+        RowFrame head;
+        head.x0 = g_card.x0 + th::tok::space_lg * u;
+        head.x1 = g_card.x1 - th::tok::space_lg * u;
+        head.top = g_card.y;
+        head.h = 44.0f * u;
+        for (int c = 0; c < columns; ++c)
+            th::icon(dl(), setting(members[static_cast<size_t>(c)]).icon == "keyboard" ? th::Icon::Keyboard : th::Icon::Gamepad,
+                     ImVec2(column_right(head.x1, c) - button_w * 0.5f, head.top + head.h * 0.5f + 2.0f * u), 24.0f * u, th::u32(th::palette().accent));
+        g_row = RowState{};
+        row_end(head);
+    }
     for (size_t li = 0; li < labels.size(); ++li) {
         struct Device {
             int setting, action;
             bool pad, bound;
             std::string text;
-            th::Icon icon;
+            int column;
         };
         std::vector<Device> devices;
         std::string row_label;
         bool waiting_here = false;
         std::string waiting_text;
-        for (const int idx : members) {
+        for (size_t mi = 0; mi < members.size(); ++mi) {
+            const int idx = members[mi];
             const Setting& s = setting(idx);
             int a = -1;
             for (size_t k = 0; k < s.bindings.actions.size(); ++k)
@@ -763,9 +779,9 @@ void draw_merged_bindings(const std::vector<int>& members, bool on) {
             if (wait) waiting_text = pad ? tr(Id::press_pad) : tr(Id::press_key);
             std::string text = wait ? tr(Id::press_pad_short) : names.empty() ? "-" : bound_text(names, pad);
             text = th::fit(th::semibold(), th::tok::font_control * u * 0.9f, text.c_str(), button_w - 20.0f * u);
-            devices.push_back(Device{idx, a, pad, !names.empty(), std::move(text), s.icon == "keyboard" ? th::Icon::Keyboard : th::Icon::Gamepad});
+            devices.push_back(Device{idx, a, pad, !names.empty(), std::move(text), static_cast<int>(mi)});
         }
-        const float total = float(devices.size()) * (button_w + icon_w + gap * 2.0f) - gap;
+        const float total = float(columns) * (button_w + gap) - gap;
         const std::string help = waiting_here ? waiting_text + "  " + tr(Id::press_hint) : std::string();
         RowFrame r = row_begin(row_label, help, on, total, true, waiting_here ? th::u32(th::palette().accent) : 0);
         const bool here = row_focused();
@@ -775,21 +791,19 @@ void draw_merged_bindings(const std::vector<int>& members, bool on) {
         const bool act = here && take_activate();
         const float h = th::tok::control_h * u;
         const float top = r.top + (r.h - h) * 0.5f;
-        float right = r.x1;
-        for (int k = count; k-- > 0;) {  // from the right: the last device first, its pictogram before its button
+        for (int k = count; k-- > 0;) {
             const Device& dv = devices[static_cast<size_t>(k)];
             const Setting& s = setting(dv.setting);
             const BindingAction& action = s.bindings.actions[static_cast<size_t>(dv.action)];
             bool hot = false;
             char id[48];
             std::snprintf(id, sizeof(id), "mbind%zu_%d", li, k);
+            const float right = column_right(r.x1, dv.column);
             const ImVec2 min(right - button_w, top), max(right, top + h);
             const bool clicked = on && hit(id, min, max, &hot);
             const bool right_click = on && hot && dv.bound && ImGui::IsMouseClicked(ImGuiMouseButton_Right);
             const bool waiting = g.cap.active && g.cap.setting == dv.setting && g.cap.action == dv.action;
             th::button(dl(), min, max, dv.text.c_str(), waiting ? th::ButtonStyle::Primary : th::ButtonStyle::Secondary, hot, r.focus && g.nav_col == k, on, u);
-            th::icon(dl(), dv.icon, ImVec2(min.x - gap - icon_w * 0.5f, top + h * 0.5f), 20.0f * u, th::u32(th::palette().text_muted));
-            right = min.x - gap - icon_w - gap;
             if (right_click) {
                 if (g.cap.active) cancel_capture();
                 write_keys(s, action, {});
