@@ -64,7 +64,7 @@ struct Localized {
 
 struct Setting {
     std::string id, label, help, group;
-    std::string icon;          // a bindings setting: the pictogram of its device shown above its rows ("keyboard" or "gamepad"; extension `icon`)
+    std::string icon;          // a bindings setting: the device it is for ("keyboard" or "gamepad"; extension `icon`): bindings settings with an icon that share a `group` are shown as one list, one row a control
     std::string tab = "Game";  // Display, Graphics, Audio, Controls, Saves or Game
     std::string page;          // the overlay's page (extension `page`, see page_ids()); empty: the one of `tab`
     std::map<std::string, Localized> l10n;  // by language code ("fr")
