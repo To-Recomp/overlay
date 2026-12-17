@@ -5,7 +5,7 @@
       "label": "Internal resolution",
       "help": "The game is drawn at 2x to 4x its own size: a sharper picture and finer edges, for a heavier load on the graphics card. Applies at the next frame.",
       "tab": "Graphics",
-      "group": "Resolution",
+      "group": "Quality",
       "control": "dropdown",
       "choices": [
         {
@@ -40,7 +40,7 @@
         "fr": {
           "label": "Résolution interne",
           "help": "Le jeu est dessiné de 2 à 4 fois sa taille d'origine : image plus nette, bords plus fins, carte graphique plus sollicitée. Appliqué à l'image suivante.",
-          "group": "Résolution",
+          "group": "Qualité d'image",
           "choices": [
             "Native (1x)",
             "2x",
@@ -55,7 +55,7 @@
       "label": "Texture filtering",
       "help": "Game: each texture as the game asks. Linear smooths them all; Nearest shows the pixels.",
       "tab": "Graphics",
-      "group": "Textures",
+      "group": "Quality",
       "control": "dropdown",
       "choices": [
         {
@@ -84,7 +84,7 @@
         "fr": {
           "label": "Filtrage des textures",
           "help": "Jeu : chaque texture comme le jeu le demande. Linéaire les lisse toutes ; Pixels montre les pixels.",
-          "group": "Textures",
+          "group": "Qualité d'image",
           "choices": [
             "Jeu",
             "Linéaire",
@@ -98,7 +98,7 @@
       "label": "Anisotropic filtering",
       "help": "Keeps textures sharp at a slant (floors, walls). Needs the graphics card to offer it; costs little.",
       "tab": "Graphics",
-      "group": "Textures",
+      "group": "Quality",
       "control": "dropdown",
       "choices": [
         {
@@ -139,7 +139,7 @@
         "fr": {
           "label": "Filtrage anisotrope",
           "help": "Garde les textures nettes en biais (sols, murs). La carte graphique doit le proposer ; coût faible.",
-          "group": "Textures",
+          "group": "Qualité d'image",
           "choices": [
             "Désactivé",
             "x2",
@@ -155,7 +155,7 @@
       "label": "Filter",
       "help": "How the finished picture is stretched to the window. Pixels keeps hard pixel edges; Sharp bilinear keeps them crisp without uneven pixels; Bicubic is smooth with firmer edges.",
       "tab": "Graphics",
-      "group": "Scaling",
+      "group": "Display",
       "control": "dropdown",
       "choices": [
         {
@@ -190,7 +190,7 @@
         "fr": {
           "label": "Filtre",
           "help": "Comment l'image finie est étirée à la fenêtre. Pixels garde des bords francs ; Bilinéaire net les garde nets sans pixels inégaux ; Bicubique est lisse avec des bords plus fermes.",
-          "group": "Mise à l'échelle",
+          "group": "Affichage",
           "choices": [
             "Lissée",
             "Pixels nets",
@@ -205,7 +205,7 @@
       "label": "Whole-number size",
       "help": "Draw the picture at an exact multiple of its size (black borders around it) so no pixel is uneven.",
       "tab": "Graphics",
-      "group": "Scaling",
+      "group": "Display",
       "control": "toggle",
       "choices": [
         {
@@ -228,7 +228,7 @@
         "fr": {
           "label": "Taille entière",
           "help": "Dessine l'image à un multiple exact de sa taille (bords noirs autour) : aucun pixel inégal.",
-          "group": "Mise à l'échelle",
+          "group": "Affichage",
           "choices": [
             "Désactivé",
             "Activé"
@@ -241,7 +241,7 @@
       "label": "Anti-aliasing",
       "help": "Smooths jagged edges on the finished picture (FXAA). Light on the graphics card; slightly softens the picture.",
       "tab": "Graphics",
-      "group": "Finishing",
+      "group": "Quality",
       "control": "dropdown",
       "choices": [
         {
@@ -264,7 +264,7 @@
         "fr": {
           "label": "Anticrénelage",
           "help": "Adoucit les bords en escalier sur l'image finie (FXAA). Léger pour la carte graphique ; adoucit un peu l'image.",
-          "group": "Finitions",
+          "group": "Qualité d'image",
           "choices": [
             "Désactivé",
             "FXAA"
@@ -277,7 +277,7 @@
       "label": "Sharpening",
       "help": "Brings back fine detail after scaling or anti-aliasing (contrast-adaptive).",
       "tab": "Graphics",
-      "group": "Finishing",
+      "group": "Quality",
       "control": "dropdown",
       "choices": [
         {
@@ -312,7 +312,7 @@
         "fr": {
           "label": "Netteté",
           "help": "Redonne du détail fin après la mise à l'échelle ou l'anticrénelage (adaptative au contraste).",
-          "group": "Finitions",
+          "group": "Qualité d'image",
           "choices": [
             "Désactivée",
             "Légère",
@@ -327,7 +327,7 @@
       "label": "Remove depth blur",
       "help": "On field maps the game blurs the scenery behind the characters; on, everything is drawn sharp. The world map is not affected.",
       "tab": "Graphics",
-      "group": "Finishing",
+      "group": "Quality",
       "control": "toggle",
       "choices": [
         {
@@ -350,7 +350,7 @@
         "fr": {
           "label": "Supprimer le flou de profondeur",
           "help": "Sur les cartes de terrain, le jeu rend flou le décor derrière les personnages ; activé, tout est dessiné net. La carte du monde n'est pas touchée.",
-          "group": "Finitions",
+          "group": "Qualité d'image",
           "choices": [
             "Désactivé",
             "Activé"
@@ -435,7 +435,7 @@
       "label": "Frame interpolation",
       "help": "Fills the screen's refresh rate with pictures made from two frames of the game, for a smoother motion. Pick the rate of this screen (the game itself runs at 60). Adds one frame of delay and uses the graphics card. With V-Sync on, it cannot go above the screen's current rate; it is off while fast-forwarding.",
       "tab": "Graphics",
-      "group": "Frame rate",
+      "group": "Display",
       "text": {
         "key": "graphics/refresh_target"
       },
@@ -451,44 +451,8 @@
         "fr": {
           "label": "Interpolation d'images",
           "help": "Remplit la fréquence de l'écran avec des images faites à partir de deux images du jeu, pour un mouvement plus fluide. Choisis la fréquence de cet écran (le jeu tourne à 60). Ajoute une image de délai et sollicite la carte graphique. Avec la V-Sync, ne dépasse pas la fréquence actuelle de l'écran ; désactivée pendant l'avance rapide.",
-          "group": "Cadence",
+          "group": "Affichage",
           "empty_label": "Désactivée"
-        }
-      }
-    },
-    {
-      "id": "gfx_widen",
-      "label": "Widen the view",
-      "help": "With a wide picture shape: 3D scenes show more at the sides and the HUD and menus keep their 4:3 shape instead of being stretched. Full-width effects (fades) may stop short of the sides; things at the edges may appear suddenly.",
-      "tab": "Graphics",
-      "group": "Wide screen",
-      "control": "toggle",
-      "choices": [
-        {
-          "label": "Off",
-          "set": {
-            "graphics/widen_view": "false"
-          }
-        },
-        {
-          "label": "On",
-          "set": {
-            "graphics/widen_view": "true"
-          }
-        }
-      ],
-      "defaults": {
-        "graphics/widen_view": "false"
-      },
-      "l10n": {
-        "fr": {
-          "label": "Élargir le champ",
-          "help": "Avec une forme d'image large : les scènes 3D montrent plus sur les côtés, le HUD et les menus gardent leur forme 4:3 au lieu d'être étirés. Les effets pleine largeur (fondus) peuvent s'arrêter avant les côtés ; des éléments peuvent apparaître d'un coup sur les bords.",
-          "group": "Écran large",
-          "choices": [
-            "Désactivé",
-            "Activé"
-          ]
         }
       }
     },
@@ -619,12 +583,12 @@
       }
     },
     {
-      "id": "speed_keys",
-      "label": "Speed keys",
-      "help": "Held, not toggled. Esc cancels a capture.",
-      "tab": "Display",
-      "page": "speed",
-      "group": "Speed keys",
+      "id": "shortcuts_keys",
+      "label": "Keyboard",
+      "help": "Fast-forward and slow motion are held, not toggled. F8, F9 and F10 are reserved. Esc cancels a capture.",
+      "tab": "Controls",
+      "group": "Shortcuts",
+      "icon": "keyboard",
       "bindings": {
         "separator": "|",
         "max": 2,
@@ -641,32 +605,50 @@
           {
             "label": "Slow motion",
             "key": "speed/slow_key"
+          },
+          {
+            "label": "Screenshot",
+            "key": "capture/screenshot_key"
+          },
+          {
+            "label": "Video recording (start / stop)",
+            "key": "capture/video_key"
+          },
+          {
+            "label": "Open the menu",
+            "key": "overlay/key"
           }
         ]
       },
       "defaults": {
         "speed/fast_key": "Tab",
-        "speed/slow_key": "Caps Lock"
+        "speed/slow_key": "Caps Lock",
+        "capture/screenshot_key": "F12",
+        "capture/video_key": "F11",
+        "overlay/key": "F1"
       },
       "l10n": {
         "fr": {
-          "label": "Touches de vitesse",
-          "help": "Maintenues, pas basculées. Échap annule une capture.",
-          "group": "Touches de vitesse",
+          "label": "Clavier",
+          "help": "L'avance rapide et le ralenti sont maintenus, pas basculés. F8, F9 et F10 sont réservées. Échap annule une capture.",
+          "group": "Raccourcis",
           "actions": [
             "Avance rapide",
-            "Ralenti"
+            "Ralenti",
+            "Capture d'écran",
+            "Enregistrement vidéo (démarrer / arrêter)",
+            "Ouvrir le menu"
           ]
         }
       }
     },
     {
-      "id": "speed_pad",
-      "label": "Speed buttons",
-      "help": "Held, not toggled. Names are Xbox positions.",
-      "tab": "Display",
-      "page": "speed",
-      "group": "Speed buttons",
+      "id": "shortcuts_pad",
+      "label": "Gamepad",
+      "help": "Fast-forward and slow motion are held, not toggled. Names are Xbox positions. Back + Start always opens the menu too.",
+      "tab": "Controls",
+      "group": "Shortcuts",
+      "icon": "gamepad",
       "bindings": {
         "separator": "|",
         "max": 2,
@@ -681,59 +663,28 @@
             "label": "Slow motion",
             "key": "speed/slow_pad",
             "pad": true
+          },
+          {
+            "label": "Open the menu",
+            "key": "overlay/pad",
+            "pad": true
           }
         ]
       },
       "defaults": {
         "speed/fast_pad": "R3",
-        "speed/slow_pad": "L3"
+        "speed/slow_pad": "L3",
+        "overlay/pad": "Guide"
       },
       "l10n": {
         "fr": {
-          "label": "Boutons de vitesse",
-          "help": "Maintenus, pas basculés. Les noms sont les positions Xbox.",
-          "group": "Boutons de vitesse",
+          "label": "Manette",
+          "help": "L'avance rapide et le ralenti sont maintenus, pas basculés. Les noms sont les positions Xbox. Retour + Start ouvre toujours le menu aussi.",
+          "group": "Raccourcis",
           "actions": [
             "Avance rapide",
-            "Ralenti"
-          ]
-        }
-      }
-    },
-    {
-      "id": "capture_keys",
-      "label": "Capture keys",
-      "help": "F1, F8, F9 and F10 are reserved.",
-      "tab": "Display",
-      "page": "capture",
-      "group": "Capture keys",
-      "bindings": {
-        "separator": "|",
-        "max": 2,
-        "names": {},
-        "actions": [
-          {
-            "label": "Screenshot",
-            "key": "capture/screenshot_key"
-          },
-          {
-            "label": "Video recording (start / stop)",
-            "key": "capture/video_key"
-          }
-        ]
-      },
-      "defaults": {
-        "capture/screenshot_key": "F12",
-        "capture/video_key": "F11"
-      },
-      "l10n": {
-        "fr": {
-          "label": "Touches de capture",
-          "help": "F1, F8, F9 et F10 sont réservées.",
-          "group": "Touches de capture",
-          "actions": [
-            "Capture d'écran",
-            "Enregistrement vidéo (démarrer / arrêter)"
+            "Ralenti",
+            "Ouvrir le menu"
           ]
         }
       }

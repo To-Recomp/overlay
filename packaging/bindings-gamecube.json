@@ -5,12 +5,12 @@
       "label": "Keyboard",
       "help": "Up to two keys per control. F1 and F10 are reserved for the in-game menu.",
       "tab": "Controls",
-      "group": "Keyboard",
+      "group": "Game controls",
       "l10n": {
         "fr": {
           "label": "Clavier",
           "help": "Jusqu'à deux touches par commande. F1 et F10 sont réservées au menu du jeu.",
-          "group": "Clavier",
+          "group": "Commandes du jeu",
           "actions": [
             "A",
             "B",
@@ -147,19 +147,20 @@
         "keyboard/stick_down": "Down",
         "keyboard/stick_left": "Left",
         "keyboard/stick_right": "Right"
-      }
+      },
+      "icon": "keyboard"
     },
     {
       "id": "gamepad",
       "label": "Gamepad",
-      "help": "Buttons only; the sticks are set in the in-game menu (F1, or the Guide button). Names are Xbox positions: A south, B east, X west, Y north.",
+      "help": "Up to two inputs per control. Names are Xbox positions: A south, B east, X west, Y north. To bind a stick direction, move the stick.",
       "tab": "Controls",
-      "group": "Gamepad",
+      "group": "Game controls",
       "l10n": {
         "fr": {
           "label": "Manette",
-          "help": "Boutons uniquement ; les sticks se règlent dans le menu du jeu (F1, ou le bouton Guide). Les noms sont les positions Xbox : A au sud, B à l'est, X à l'ouest, Y au nord.",
-          "group": "Boutons de la manette",
+          "help": "Jusqu'à deux entrées par commande. Les noms sont les positions Xbox : A au sud, B à l'est, X à l'ouest, Y au nord. Pour assigner une direction d'un stick, bougez-le.",
+          "group": "Commandes du jeu",
           "actions": [
             "A",
             "B",
@@ -172,7 +173,15 @@
             "Croix haut",
             "Croix bas",
             "Croix gauche",
-            "Croix droite"
+            "Croix droite",
+            "Stick haut",
+            "Stick bas",
+            "Stick gauche",
+            "Stick droite",
+            "Stick C haut",
+            "Stick C bas",
+            "Stick C gauche",
+            "Stick C droite"
           ]
         }
       },
@@ -240,6 +249,46 @@
             "label": "D-pad right",
             "key": "gamepad/dpad_right",
             "pad": true
+          },
+          {
+            "label": "Stick up",
+            "key": "gamepad/stick_up",
+            "pad": true
+          },
+          {
+            "label": "Stick down",
+            "key": "gamepad/stick_down",
+            "pad": true
+          },
+          {
+            "label": "Stick left",
+            "key": "gamepad/stick_left",
+            "pad": true
+          },
+          {
+            "label": "Stick right",
+            "key": "gamepad/stick_right",
+            "pad": true
+          },
+          {
+            "label": "C-stick up",
+            "key": "gamepad/cstick_up",
+            "pad": true
+          },
+          {
+            "label": "C-stick down",
+            "key": "gamepad/cstick_down",
+            "pad": true
+          },
+          {
+            "label": "C-stick left",
+            "key": "gamepad/cstick_left",
+            "pad": true
+          },
+          {
+            "label": "C-stick right",
+            "key": "gamepad/cstick_right",
+            "pad": true
           }
         ]
       },
@@ -255,8 +304,17 @@
         "gamepad/dpad_up": "D-pad Up",
         "gamepad/dpad_down": "D-pad Down",
         "gamepad/dpad_left": "D-pad Left",
-        "gamepad/dpad_right": "D-pad Right"
-      }
+        "gamepad/dpad_right": "D-pad Right",
+        "gamepad/stick_up": "Left Stick Up",
+        "gamepad/stick_down": "Left Stick Down",
+        "gamepad/stick_left": "Left Stick Left",
+        "gamepad/stick_right": "Left Stick Right",
+        "gamepad/cstick_up": "Right Stick Up",
+        "gamepad/cstick_down": "Right Stick Down",
+        "gamepad/cstick_left": "Right Stick Left",
+        "gamepad/cstick_right": "Right Stick Right"
+      },
+      "icon": "gamepad"
     }
   ]
 }

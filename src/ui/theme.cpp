@@ -120,7 +120,7 @@ std::string fit(ImFont* font, float size, const char* s, float width) {
 // ---------------------------------------------------------------------------------------------------------------
 // Icons: Lucide (lucide.dev, ISC licence: assets/LICENSE-lucide.txt), the glyphs of its icon font that the overlay uses, subset into
 // assets/OverlayIcons.ttf. One entry per `Icon`, in the enum's order. The names: monitor, fast-forward, camera, volume-2, gamepad-2, globe,
-// card-sim, save, package, wand-sparkles, circle-question-mark, rotate-ccw, log-out, chevron-down.
+// card-sim, save, package, wand-sparkles, circle-question-mark, rotate-ccw, log-out, chevron-down, keyboard.
 // ---------------------------------------------------------------------------------------------------------------
 namespace {
 constexpr unsigned kIconCodepoints[] = {
@@ -138,6 +138,7 @@ constexpr unsigned kIconCodepoints[] = {
         0xE148,  // Restart
         0xE10E,  // Exit
         0xE06D,  // ChevronDown
+        0xE284,  // Keyboard
 };
 }  // namespace
 

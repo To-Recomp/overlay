@@ -149,6 +149,7 @@ struct State {
     bool cursor_was_visible = true;
 
     float u = 1.0f;       // pixels per design pixel, for the panel
+    float side_scroll = 0.0f;  // how far the sidebar's list of pages is scrolled
     float hud_u = 1.0f;   // the same for the statistics
 
     // What the files say, read again only when Instance::generation() changes.
@@ -157,6 +158,8 @@ struct State {
     std::vector<char> enabled;
     std::string glyphs = "GameCube";  // input/glyphs: which controller's button names to show
     int stats_mode = 0;               // video/stats: 0 off, 1 fps, 2 detailed
+    std::vector<SDL_Keycode> toggle_keys;  // overlay/key: the keys that open and close the panel (F1 when the game declares none)
+    std::string toggle_name = "F1";        // the first of them, for the hints
     float user_scale = 1.0f;          // overlay/scale
 
     std::vector<Page> pages;
@@ -235,6 +238,11 @@ std::string choice_label(const Setting& s, size_t i) {
     if (l && i < l->choices.size() && !l->choices[i].empty()) return l->choices[i];
     return s.choices[i].label;
 }
+std::string choice_warning(const Setting& s, size_t i) {
+    const Localized* l = localized(s);
+    if (l && i < l->warnings.size() && !l->warnings[i].empty()) return l->warnings[i];
+    return s.choices[i].warning;
+}
 std::string action_label(const Setting& s, size_t i) {
     const Localized* l = localized(s);
     if (l && i < l->actions.size() && !l->actions[i].empty()) return l->actions[i];
@@ -271,6 +279,22 @@ void refresh_cache() {
     const std::optional<std::string> stats = g.instance->raw("main", "video/stats");
     const std::string mode = stats ? unquote(*stats) : "off";
     g.stats_mode = mode == "fps" ? 1 : mode == "detailed" ? 2 : 0;
+    // The keys that open the panel: the action bound to `overlay/key` (a bindings setting of the game), else F1.
+    g.toggle_keys.clear();
+    g.toggle_name.clear();
+    for (size_t i = 0; i < count && g.toggle_keys.empty(); ++i) {
+        const Setting& s = setting(static_cast<int>(i));
+        for (const BindingAction& action : s.bindings.actions) {
+            if (action.key != "overlay/key") continue;
+            for (const std::string& name : g.instance->keys(s, action)) {
+                const SDL_Keycode code = SDL_GetKeyFromName(name.c_str());
+                if (code == SDLK_UNKNOWN || code == SDLK_ESCAPE) continue;
+                g.toggle_keys.push_back(code);
+                if (g.toggle_name.empty()) g.toggle_name = name;
+            }
+        }
+    }
+    if (g.toggle_keys.empty()) g.toggle_keys.push_back(SDLK_F1), g.toggle_name = "F1";
     const std::optional<std::string> language = g.instance->raw("main", "overlay/language");
     str::set_language(language ? unquote(*language) : "en");
     const std::optional<std::string> scale = g.instance->raw("main", "overlay/scale");
@@ -400,7 +424,15 @@ ImDrawList* dl() { return ImGui::GetWindowDrawList(); }
 ImU32 text_color(bool enabled = true) { return th::u32(th::palette().text, enabled ? 1.0f : 0.4f); }
 ImU32 muted_color(bool enabled = true) { return th::u32(th::palette().text_muted, enabled ? 1.0f : 0.5f); }
 
+// The page under an open dropdown menu or dialog does not see the mouse: the click that picks an option must not also press the button beneath it.
+bool page_blocked() { return (g.menu.open && g.menu_opened_frame != ImGui::GetFrameCount()) || (g.modal != Modal::None && g.modal_opened_frame != ImGui::GetFrameCount()); }
+
 bool hit(const char* id, ImVec2 min, ImVec2 max, bool* hot = nullptr, bool* held = nullptr) {
+    if (page_blocked()) {
+        if (hot) *hot = false;
+        if (held) *held = false;
+        return false;
+    }
     ImGui::SetCursorScreenPos(min);
     const bool pressed = ImGui::InvisibleButton(id, ImVec2(std::max(1.0f, max.x - min.x), std::max(1.0f, max.y - min.y)));
     if (hot) *hot = ImGui::IsItemHovered();
@@ -695,8 +727,28 @@ std::string bound_text(const std::vector<std::string>& names, bool pad) {
 
 // One row per action: its name, what it is bound to under it, and at the right one Edit button per bound name (Add for
 // a free slot) and Clear. On the focused row Left / Right move between the buttons, A acts.
+void row_warning(const std::string& text);
+
+// The pictogram and name of the device a group of bindings is for: a line of its own at the top of its rows.
+void device_header(const Setting& s) {
+    const float u = g.u;
+    const float size = th::tok::font_control * u;
+    RowFrame r;
+    r.x0 = g_card.x0 + th::tok::space_lg * u;
+    r.x1 = g_card.x1 - th::tok::space_lg * u;
+    r.top = g_card.y;
+    r.h = 44.0f * u;
+    if (g_card.rows > 0) th::divider(dl(), r.x0, r.x1, r.top, u);
+    const float cy = r.top + r.h * 0.5f + 2.0f * u;
+    th::icon(dl(), s.icon == "keyboard" ? th::Icon::Keyboard : th::Icon::Gamepad, ImVec2(r.x0 + 11.0f * u, cy), 22.0f * u, th::u32(th::palette().accent));
+    th::text(dl(), th::semibold(), size, ImVec2(r.x0 + 32.0f * u, cy - size * 0.5f - 1.0f * u), text_color(), label_of(s).c_str());
+    g_row = RowState{};
+    row_end(r);
+}
+
 void draw_bindings(int idx, const Setting& s, bool on) {
     const float u = g.u;
+    if (!s.icon.empty()) device_header(s);
     const int max = std::max(1, s.bindings.max);
     const bool pad = !s.bindings.actions.empty() && s.bindings.actions.front().pad;
     for (size_t a = 0; a < s.bindings.actions.size(); ++a) {
@@ -912,6 +964,10 @@ void draw_setting(int idx) {
             RowFrame r = row_begin(label_of(s), help_of(s), on, toggle ? th::tok::toggle_w * u : 240.0f * u);
             draw_choices(idx, s, v, r);
             row_end(r);
+            if (!s.dynamic && v.choice >= 0 && static_cast<size_t>(v.choice) < s.choices.size()) {
+                const std::string warning = choice_warning(s, static_cast<size_t>(v.choice));
+                if (!warning.empty()) row_warning(warning);
+            }
             break;
         }
         case ControlKind::Slider: {
@@ -1076,6 +1132,21 @@ void row_text(const std::string& text, bool muted = false) {
     row_end(r);
 }
 
+// A line of text in the warning colour, under the row it is about.
+void row_warning(const std::string& text) {
+    const float u = g.u;
+    const float size = th::tok::font_caption * u, wrap = g_card.x1 - g_card.x0 - 2.0f * th::tok::space_lg * u;
+    const float h = th::wrapped_height(th::regular(), size, text.c_str(), wrap);
+    RowFrame r;
+    r.x0 = g_card.x0 + th::tok::space_lg * u;
+    r.x1 = g_card.x1 - th::tok::space_lg * u;
+    r.top = g_card.y;
+    r.h = h + 16.0f * u;
+    th::text_wrapped(dl(), th::regular(), size, ImVec2(r.x0, r.top + 4.0f * u), th::u32(th::palette().warning), text.c_str(), wrap);
+    g_row = RowState{};
+    row_end(r);
+}
+
 void page_settings(const Page& page) {
     // A pad is connected: its bindings come before the keyboard's (the Bindings settings swap places among themselves).
     std::vector<int> order = page.settings;
@@ -1094,13 +1165,25 @@ void page_settings(const Page& page) {
         std::stable_partition(bindings.begin(), bindings.end(), is_pad);
         for (size_t k = 0; k < slots.size(); ++k) order[slots[k]] = bindings[k];
     }
+    // The settings of one group go together, the groups in the order they first appear (the fragments of a manifest interleave them). A setting with no
+    // group is alone in its own.
+    {
+        const auto key = [](int i) { return !group_of(setting(i)).empty() ? group_of(setting(i)) : "\x01" + std::to_string(i); };
+        std::vector<std::string> firsts;
+        for (const int i : order)
+            if (std::find(firsts.begin(), firsts.end(), key(i)) == firsts.end()) firsts.push_back(key(i));
+        const auto rank = [&](int i) { return std::find(firsts.begin(), firsts.end(), key(i)) - firsts.begin(); };
+        std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return rank(a) < rank(b); });
+    }
     // A section is a run of settings of the same group; bindings are always a section of their own.
     std::string group;
     bool open = false, prev_bindings = false;
     for (const int idx : order) {
         const Setting& s = setting(idx);
         const bool bindings = s.kind == ControlKind::Bindings;
-        if (!open || group_of(s) != group || bindings || prev_bindings) {
+        // Bindings with a device pictogram that share a group share its card, one block per device.
+        const bool joined = bindings && prev_bindings && !s.icon.empty() && !group_of(s).empty() && group_of(s) == group;
+        if (!open || group_of(s) != group || (!joined && (bindings || prev_bindings))) {
             if (open) section_end();
             section_begin(!group_of(s).empty() ? group_of(s) : (bindings ? label_of(s) : std::string()));
             open = true;
@@ -1114,7 +1197,9 @@ void page_settings(const Page& page) {
 
 void help_keys() {
     section_begin(tr(Id::keys_section));
-    row_text(tr(Id::help_open));
+    char open_text[256];
+    std::snprintf(open_text, sizeof(open_text), tr(Id::help_open), g.toggle_name.c_str());
+    row_text(open_text);
     row_text(tr(Id::help_nav));
     section_end();
 }
@@ -1348,17 +1433,45 @@ Geometry geometry(ImVec2 display) {
     return geo;
 }
 
-// The navigation on the left: the title, the groups with their pages, Restart and Quit at the foot.
+// The navigation on the left: the title, the groups with their pages, Restart and Quit at the foot. The pages scroll (wheel, or drag the bar) when the window is
+// too short to show them all; the title and the foot stay.
 void draw_sidebar(const Geometry& geo) {
     const float u = g.u;
     const float x = geo.panel_min.x + 20.0f * u, w = (th::tok::sidebar_w - 40.0f) * u;
-    float y = geo.panel_min.y + 28.0f * u;
-    th::overline(dl(), th::semibold(), 14.0f * u, ImVec2(x, y), muted_color(), tr(Id::title), 0.6f * u);
-    y += 28.0f * u;
+    const float y0 = geo.panel_min.y + 28.0f * u;
+    th::overline(dl(), th::semibold(), 14.0f * u, ImVec2(x, y0), muted_color(), tr(Id::title), 0.6f * u);
     const Group order[] = {Group::Display, Group::Controls, Group::Data, Group::Extras, Group::None};
     const Id titles[] = {Id::group_display, Id::group_controls, Id::group_data, Id::group_extras, Id::title};
-    bool first = true;
     const float item_h = th::tok::nav_item_h * u;
+    const float list_top = y0 + 28.0f * u;
+    int foot = 0;
+    for (const Page& p : g.pages) foot += p.kind == Page::Normal ? 0 : 1;
+    const float foot_top = geo.panel_max.y - 20.0f * u - float(foot) * (item_h + 2.0f * u) + 2.0f * u;
+    const float list_bottom = foot_top - 8.0f * u;
+
+    // Height of the list, to know how far it scrolls.
+    float height = 0.0f;
+    {
+        bool first = true;
+        for (size_t gi = 0; gi < 5; ++gi) {
+            int n = 0;
+            for (const Page& p : g.pages) n += (p.kind == Page::Normal && p.def->group == order[gi]) ? 1 : 0;
+            if (n == 0) continue;
+            height += order[gi] != Group::None ? (first ? 0.0f : 8.0f * u) + 22.0f * u : 8.0f * u;
+            first = false;
+            height += float(n) * (item_h + 2.0f * u);
+        }
+    }
+    const float visible = std::max(1.0f, list_bottom - list_top);
+    const float max_scroll = std::max(0.0f, height - visible);
+    const ImGuiIO& io = ImGui::GetIO();
+    const bool over_list = !page_blocked() && ImGui::IsMouseHoveringRect(ImVec2(geo.panel_min.x, list_top), ImVec2(geo.panel_min.x + th::tok::sidebar_w * u, list_bottom), false);
+    if (over_list && io.MouseWheel != 0.0f) g.side_scroll -= io.MouseWheel * 48.0f * u;
+    g.side_scroll = std::clamp(g.side_scroll, 0.0f, max_scroll);
+
+    dl()->PushClipRect(ImVec2(geo.panel_min.x, list_top), ImVec2(geo.panel_min.x + th::tok::sidebar_w * u, list_bottom), true);
+    float y = list_top - g.side_scroll;
+    bool first = true;
     for (size_t gi = 0; gi < 5; ++gi) {
         bool any = false;
         for (const Page& p : g.pages) any = any || (p.kind == Page::Normal && p.def->group == order[gi]);
@@ -1376,12 +1489,27 @@ void draw_sidebar(const Geometry& geo) {
             if (p.kind != Page::Normal || p.def->group != order[gi]) continue;
             bool hot = false;
             const ImVec2 min(x, y), max(x + w, y + item_h);
-            const std::string id = std::string("nav:") + p.def->id;
-            if (hit(id.c_str(), min, max, &hot)) select_page(static_cast<int>(i));
+            // Only the part of the item inside the list answers the mouse.
+            const ImVec2 hmin(min.x, std::max(min.y, list_top)), hmax(max.x, std::min(max.y, list_bottom));
+            if (hmax.y - hmin.y > 4.0f * u) {
+                const std::string id = std::string("nav:") + p.def->id;
+                if (hit(id.c_str(), hmin, hmax, &hot)) select_page(static_cast<int>(i));
+            }
             th::nav_item(dl(), min, max, p.def->icon, tr(p.def->title), g.page == static_cast<int>(i), hot, false, false, u);
             y += item_h + 2.0f * u;
         }
     }
+    dl()->PopClipRect();
+    if (max_scroll > 0.0f) {
+        // A thin bar at the right of the list; dragging it scrolls.
+        const ImVec2 tmin(geo.panel_min.x + (th::tok::sidebar_w - 10.0f) * u, list_top), tmax(tmin.x + th::tok::scrollbar_w * u, list_bottom);
+        const float size01 = visible / height, start01 = g.side_scroll / height;
+        th::scrollbar(dl(), tmin, tmax, start01, size01, u);
+        bool held = false;
+        hit("nav:scroll", ImVec2(tmin.x - 4.0f * u, tmin.y), ImVec2(tmax.x + 4.0f * u, tmax.y), nullptr, &held);
+        if (held) g.side_scroll = std::clamp((io.MousePos.y - list_top) / visible * height - visible * 0.5f, 0.0f, max_scroll);
+    }
+
     // Restart and Quit, from the bottom of the panel up.
     float by = geo.panel_max.y - 20.0f * u - item_h;
     for (size_t k = g.pages.size(); k-- > 0;) {
@@ -1568,8 +1696,10 @@ void draw_panel() {
         const Page& page = g.pages[static_cast<size_t>(g.page)];
         th::text(dl(), th::semibold(), th::tok::font_page_title * u, ImVec2(geo.content_x, geo.panel_min.y + 28.0f * u), text_color(), page_title(page).c_str());
         const float cs = th::tok::font_caption * u;
-        const float cw = th::text_width(th::regular(), cs, tr(Id::close_hint));
-        th::text(dl(), th::regular(), cs, ImVec2(geo.content_x + geo.content_w - cw, geo.panel_min.y + 43.0f * u), muted_color(), tr(Id::close_hint));
+        char hint[96];
+        std::snprintf(hint, sizeof(hint), tr(Id::close_hint), g.toggle_name.c_str());
+        const float cw = th::text_width(th::regular(), cs, hint);
+        th::text(dl(), th::regular(), cs, ImVec2(geo.content_x + geo.content_w - cw, geo.panel_min.y + 43.0f * u), muted_color(), hint);
 
         // The page: a scroll area of sections.
         if (g.last_page != g.page) {
@@ -1890,8 +2020,8 @@ bool Overlay::process_event(const SDL_Event& e) {
     if (!g.inited) return false;
     const uint32_t t = e.type;
 
-    // F1 toggles the overlay; its press and release never reach the game.
-    if ((t == SDL_EVENT_KEY_DOWN || t == SDL_EVENT_KEY_UP) && e.key.key == SDLK_F1) {
+    // The overlay's key (F1 unless the game lets the player change it) toggles it; its press and release never reach the game.
+    if ((t == SDL_EVENT_KEY_DOWN || t == SDL_EVENT_KEY_UP) && std::find(g.toggle_keys.begin(), g.toggle_keys.end(), e.key.key) != g.toggle_keys.end()) {
         if (t == SDL_EVENT_KEY_DOWN && !e.key.repeat) set_visible_impl(!g.visible);
         return true;
     }

@@ -49,7 +49,7 @@ void overline(ImDrawList* dl, ImFont* font, float size, ImVec2 at, ImU32 color, 
 // `text` cut with "..." so that it fits `width`.
 std::string fit(ImFont* font, float size, const char* text, float width);
 
-enum class Icon { Monitor, FastForward, Camera, Speaker, Gamepad, Globe, Card, Save, Cube, Wand, Help, Restart, Exit, ChevronDown };
+enum class Icon { Monitor, FastForward, Camera, Speaker, Gamepad, Globe, Card, Save, Cube, Wand, Help, Restart, Exit, ChevronDown, Keyboard };
 void icon(ImDrawList* dl, Icon icon, ImVec2 center, float size, ImU32 color);
 
 // What the buttons look like.

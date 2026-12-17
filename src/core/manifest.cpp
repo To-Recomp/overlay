@@ -116,11 +116,11 @@ Localized parse_localized(const json& value, const std::string& where) {
     l.help = opt_string(o, "help", where).value_or("");
     l.group = opt_string(o, "group", where).value_or("");
     l.empty_label = opt_string(o, "empty_label", where).value_or("");
-    for (const char* key : {"choices", "actions"}) {
+    for (const char* key : {"choices", "actions", "warnings"}) {
         const json* list = member(o, key);
         if (!list) continue;
         if (!list->is_array()) fail(where + ": `" + key + "` must be a list");
-        std::vector<std::string>& into = std::string(key) == "choices" ? l.choices : l.actions;
+        std::vector<std::string>& into = std::string(key) == "choices" ? l.choices : std::string(key) == "actions" ? l.actions : l.warnings;
         for (const json& c : *list) {
             if (!c.is_string()) fail(where + ": every entry of `" + key + "` must be a string");
             into.push_back(c.get<std::string>());
@@ -191,6 +191,11 @@ Setting parse_setting(const json& value, const Manifest& manifest, const std::se
         fail(where + ": needs exactly one of `choices`, `slider`, `bindings`, `text` or `dynamic`");
     }
 
+    if (const auto icon = opt_string(o, "icon", where)) {
+        if (*icon != "keyboard" && *icon != "gamepad") fail(where + ": unknown icon `" + *icon + "` (keyboard or gamepad)");
+        if (controls != 1 || !member(o, "bindings")) fail(where + ": `icon` belongs to a `bindings` setting");
+        s.icon = *icon;
+    }
     if (const auto page = opt_string(o, "page", where)) {
         const std::vector<std::string>& ids = page_ids();
         if (std::find(ids.begin(), ids.end(), *page) == ids.end()) {
@@ -234,6 +239,7 @@ Setting parse_setting(const json& value, const Manifest& manifest, const std::se
             Choice c;
             c.label = req_string(co, "label", where);
             c.set = scalar_map(co, "set", where);
+            c.warning = opt_string(co, "warning", where).value_or("");
             s.choices.push_back(std::move(c));
         }
         if (in_args && std::any_of(s.choices.begin(), s.choices.end(), [](const Choice& c) { return !c.set.empty(); })) {
