@@ -29,7 +29,7 @@ static void test_shared_fragment() {
 
     CHECK(find_setting(m, "fullscreen").style == ChoiceStyle::Toggle && find_setting(m, "fullscreen").tab == "Display");
     CHECK(find_setting(m, "vsync").style == ChoiceStyle::Toggle);
-    CHECK(find_setting(m, "aspect").style == ChoiceStyle::Dropdown && find_setting(m, "aspect").choices.size() == 4);
+    CHECK(find_setting(m, "aspect").style == ChoiceStyle::Dropdown && find_setting(m, "aspect").choices.size() == 6);
     const Setting& stats = find_setting(m, "stats");
     CHECK(stats.style == ChoiceStyle::Segmented && stats.choices.size() == 3 && stats.choices[1].set.at("video/stats") == "\"fps\"" &&
           stats.choices[2].set.at("video/stats") == "\"detailed\"");
@@ -66,27 +66,34 @@ static void test_features_fragment() {
     // Merged into the shared fragment it has the `input`/`main` configs it writes to.
     const Manifest base = parse_ok(slurp(fs::path(TOREC_FIXTURES_DIR) / "synced.json"));
     const auto S = [&](const char* id) -> const Setting& { return find_setting(base, id); };
-    CHECK(page_of(S("speed_fast")) == "speed" && page_of(S("speed_keys")) == "speed" && page_of(S("capture_keys")) == "capture");
+    CHECK(page_of(S("speed_fast")) == "speed" && page_of(S("shortcuts_keys")) == "controls" && page_of(S("shortcuts_pad")) == "controls" && page_of(S("capture_quality")) == "capture");
     CHECK(page_of(S("card_copies")) == "memory-card");
     CHECK(S("gfx_texture_filter").choices[2].set.at("graphics/texture_filter") == "\"nearest\"" && S("gfx_anisotropy").choices[4].set.at("graphics/anisotropy") == "16");
     CHECK(S("gfx_integer").style == ChoiceStyle::Toggle && S("gfx_scaling").defaults.at("graphics/scaling") == "\"smooth\"");
     CHECK(S("gfx_internal_scale").choices.size() == 4 && S("gfx_internal_scale").choices[3].set.at("graphics/internal_scale") == "4");
     CHECK(S("gfx_scaling").choices[3].set.at("graphics/scaling") == "\"bicubic\"" && S("gfx_aa").choices[1].set.at("graphics/anti_aliasing") == "\"fxaa\"");
-    CHECK(S("gfx_sharpen").choices[3].set.at("graphics/sharpen") == "1" && S("gfx_widen").style == ChoiceStyle::Toggle);
+    CHECK(S("gfx_sharpen").choices[3].set.at("graphics/sharpen") == "1");
     CHECK(S("speed_fast").choices.size() == 4 && S("speed_fast").choices[3].set.at("speed/fast") == "8");
     CHECK(S("speed_slow").choices[2].set.at("speed/slow") == "0.1");
     CHECK(S("speed_audio").style == ChoiceStyle::Toggle && S("speed_audio").defaults.at("speed/audio") == "true");
-    const Setting& keys = S("speed_keys");
-    CHECK(keys.kind == ControlKind::Bindings && keys.bindings.actions.size() == 2 && !keys.bindings.actions[0].pad &&
-          keys.defaults.at("speed/fast_key") == "Tab" && keys.bindings.names.at("Caps Lock") == "CapsLock");
-    CHECK(S("speed_pad").bindings.actions[0].pad && S("speed_pad").defaults.at("speed/fast_pad") == "R3");
-    CHECK(S("capture_keys").defaults.at("capture/screenshot_key") == "F12" && S("capture_keys").defaults.at("capture/video_key") == "F11");
+    const Setting& keys = S("shortcuts_keys");
+    CHECK(keys.kind == ControlKind::Bindings && keys.bindings.actions.size() == 5 && !keys.bindings.actions[0].pad && keys.icon == "keyboard" &&
+          keys.defaults.at("speed/fast_key") == "Tab" && keys.bindings.names.at("Caps Lock") == "CapsLock" && keys.bindings.actions[4].key == "overlay/key" &&
+          keys.defaults.at("overlay/key") == "F1");
+    const Setting& pad = S("shortcuts_pad");
+    CHECK(pad.bindings.actions.size() == 3 && pad.bindings.actions[0].pad && pad.icon == "gamepad" && pad.defaults.at("speed/fast_pad") == "R3" &&
+          pad.bindings.actions[2].key == "overlay/pad" && pad.defaults.at("overlay/pad") == "Guide");
+    CHECK(keys.defaults.at("capture/screenshot_key") == "F12" && keys.defaults.at("capture/video_key") == "F11" && keys.group == pad.group);
+    // The aspect has the widescreen choices, with a warning, and the stretched ones without.
+    const Setting& aspect = find_setting(base, "aspect");
+    CHECK(aspect.choices.size() == 6 && aspect.choices[2].set.at("video/aspect") == "\"widescreen16x9\"" && !aspect.choices[2].warning.empty() &&
+          !aspect.choices[3].warning.empty() && aspect.choices[4].warning.empty() && aspect.l10n.at("fr").warnings.size() == 6 && !aspect.l10n.at("fr").warnings[2].empty());
     CHECK(S("capture_quality").choices[1].set.at("capture/video_crf") == "23");
     // Every setting of the fragment is translated.
     size_t first = 0;
     while (first < base.settings.size() && base.settings[first].id != "gfx_internal_scale") ++first;
-    CHECK(first + 20 <= base.settings.size() && base.settings[first + 19].id == "card_copies");  // the fragment's 20 settings, in a row
-    for (size_t i = first; i < first + 20 && i < base.settings.size(); ++i) {
+    CHECK(first + 18 <= base.settings.size() && base.settings[first + 17].id == "card_copies");  // the fragment's 18 settings, in a row
+    for (size_t i = first; i < first + 18 && i < base.settings.size(); ++i) {
         const Setting& s = base.settings[i];
         const auto fr = s.l10n.find("fr");
         CHECK(fr != s.l10n.end() && !fr->second.label.empty() && !fr->second.help.empty() && !fr->second.group.empty());
@@ -101,8 +108,8 @@ static void test_merged_manifest() {
     CHECK((ids_of(m) == std::vector<std::string>{"aspect", "fullscreen", "vsync", "stats", "overlay_scale", "volume", "device", "glyphs",
                                                  "stick_deadzone", "overlay_language", "keyboard", "gamepad", "gfx_internal_scale",
                                                  "gfx_texture_filter", "gfx_anisotropy", "gfx_scaling", "gfx_integer", "gfx_aa", "gfx_sharpen",
-                                                 "gfx_depth_blur", "gfx_movie_deinterlace", "gfx_movie_upscale", "gfx_interpolation", "gfx_widen", "speed_fast", "speed_slow",
-                                                 "speed_audio", "speed_keys", "speed_pad", "capture_keys", "capture_quality", "card_copies",
+                                                 "gfx_depth_blur", "gfx_movie_deinterlace", "gfx_movie_upscale", "gfx_interpolation", "speed_fast", "speed_slow",
+                                                 "speed_audio", "shortcuts_keys", "shortcuts_pad", "capture_quality", "card_copies",
                                                  "language"}));  // the game's own entry stays after
     CHECK(find_setting(m, "volume").slider.max == 1);  // the fragment replaced the game's older entry of the same id
     CHECK(m.configs.size() == 2 && m.configs[0].paths[0] == "{data}/settings.toml");
@@ -112,10 +119,10 @@ static void test_merged_manifest() {
           keyboard.config == "input" && keyboard.bindings.names.at("Shift") == "Left Shift" &&
           keyboard.bindings.actions[0].key == "keyboard/a" && !keyboard.bindings.actions[0].pad);
     const Setting& gamepad = find_setting(m, "gamepad");
-    CHECK(gamepad.bindings.actions.size() == 12 && std::all_of(gamepad.bindings.actions.begin(), gamepad.bindings.actions.end(),
+    CHECK(gamepad.bindings.actions.size() == 20 && gamepad.defaults.at("gamepad/cstick_up") == "Right Stick Up" && gamepad.icon == "gamepad" && std::all_of(gamepad.bindings.actions.begin(), gamepad.bindings.actions.end(),
                                                                 [](const BindingAction& a) { return a.pad; }));
     CHECK(gamepad.defaults.at("gamepad/l") == "LT|LB");
-    CHECK(keyboard.l10n.at("fr").actions.size() == 20 && keyboard.l10n.at("fr").actions[8] == "Croix haut" && gamepad.l10n.at("fr").actions.size() == 12);
+    CHECK(keyboard.l10n.at("fr").actions.size() == 20 && keyboard.l10n.at("fr").actions[8] == "Croix haut" && gamepad.l10n.at("fr").actions.size() == 20);
 
     const Manifest old = parse_ok(slurp(fs::path(TOREC_FIXTURES_DIR) / "unsynced.json"));  // `inputs`, `prepare`... are ignored
     CHECK((ids_of(old) == std::vector<std::string>{"volume", "language"}) && find_setting(old, "volume").slider.max == 2);

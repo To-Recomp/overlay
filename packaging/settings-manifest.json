@@ -15,9 +15,9 @@
     {
       "id": "aspect",
       "label": "Picture shape",
-      "help": "The game is 4:3. The wide choices stretch the picture.",
+      "help": "The game is 4:3. 16:9 and 21:9 show more of the scene; the other wide choices stretch the picture.",
       "tab": "Display",
-      "group": "Picture",
+      "group": "Display",
       "choices": [
         {
           "label": "Original 4:3",
@@ -30,6 +30,20 @@
           "set": {
             "video/aspect": "\"stretch\""
           }
+        },
+        {
+          "label": "16:9",
+          "set": {
+            "video/aspect": "\"widescreen16x9\""
+          },
+          "warning": "Experimental. The game is made for 4:3: 3D scenes show more at the sides, while menus and videos stay 4:3. Things may pop in at the edges and some effects may look wrong."
+        },
+        {
+          "label": "21:9",
+          "set": {
+            "video/aspect": "\"widescreen21x9\""
+          },
+          "warning": "Experimental. The game is made for 4:3: 3D scenes show more at the sides, while menus and videos stay 4:3. Things may pop in at the edges and some effects may look wrong."
         },
         {
           "label": "Stretched to 16:9",
@@ -50,13 +64,23 @@
       "l10n": {
         "fr": {
           "label": "Forme de l'image",
-          "help": "Le jeu est en 4:3. Les choix larges étirent l'image.",
-          "group": "Image",
+          "help": "Le jeu est en 4:3. Le 16:9 et le 21:9 montrent plus de décor ; les autres choix larges étirent l'image.",
+          "group": "Affichage",
           "choices": [
             "Original 4:3",
             "Remplir la fenêtre",
+            "16:9",
+            "21:9",
             "Étiré en 16:9",
             "Étiré en 21:9"
+          ],
+          "warnings": [
+            "",
+            "",
+            "Expérimental. Le jeu est conçu pour le 4:3 : les scènes 3D montrent plus de décor sur les côtés, alors que les menus et les vidéos restent en 4:3. Des éléments peuvent apparaître d'un coup sur les bords et certains effets peuvent mal s'afficher.",
+            "Expérimental. Le jeu est conçu pour le 4:3 : les scènes 3D montrent plus de décor sur les côtés, alors que les menus et les vidéos restent en 4:3. Des éléments peuvent apparaître d'un coup sur les bords et certains effets peuvent mal s'afficher.",
+            "",
+            ""
           ]
         }
       }
@@ -66,7 +90,7 @@
       "label": "Full screen",
       "help": "Fills the whole screen; off keeps a window. The in-game menu (F1, Video) changes the same setting.",
       "tab": "Display",
-      "group": "Window",
+      "group": "Display",
       "control": "toggle",
       "choices": [
         {
@@ -89,7 +113,7 @@
         "fr": {
           "label": "Plein écran",
           "help": "Remplit tout l'écran ; désactivé, le jeu reste dans une fenêtre. Le menu du jeu (F1, Vidéo) change le même réglage.",
-          "group": "Fenêtre",
+          "group": "Affichage",
           "choices": [
             "Désactivé",
             "Activé"
@@ -102,7 +126,7 @@
       "label": "V-Sync",
       "help": "Waits for the screen's refresh: no tearing, a little more delay.",
       "tab": "Display",
-      "group": "Window",
+      "group": "Display",
       "control": "toggle",
       "choices": [
         {
@@ -125,7 +149,7 @@
         "fr": {
           "label": "Vsync",
           "help": "Attend le rafraîchissement de l'écran : pas de déchirure, un peu plus de latence.",
-          "group": "Fenêtre",
+          "group": "Affichage",
           "choices": [
             "Désactivée",
             "Activée"
@@ -138,7 +162,7 @@
       "label": "Statistics",
       "help": "Draws the frame rate over the game; the detailed view adds the frame time and the worst frames.",
       "tab": "Display",
-      "group": "Statistics and overlay size",
+      "group": "Overlay",
       "choices": [
         {
           "label": "Off",
@@ -166,7 +190,7 @@
         "fr": {
           "label": "Statistiques",
           "help": "Affiche la cadence d'images sur le jeu ; la vue détaillée ajoute le temps d'image et les pires images.",
-          "group": "Statistiques et taille de l'overlay",
+          "group": "Overlay",
           "choices": [
             "Désactivées",
             "Cadence",
@@ -180,7 +204,7 @@
       "label": "Overlay size",
       "help": "Scales this menu and the statistics. 100% follows the height of the window.",
       "tab": "Display",
-      "group": "Statistics and overlay size",
+      "group": "Overlay",
       "slider": {
         "key": "overlay/scale",
         "min": 0.75,
@@ -196,7 +220,7 @@
         "fr": {
           "label": "Taille de l'overlay",
           "help": "Agrandit ou réduit ce menu et les statistiques. 100 % suit la hauteur de la fenêtre.",
-          "group": "Statistiques et taille de l'overlay"
+          "group": "Overlay"
         }
       }
     },
@@ -256,7 +280,7 @@
       "label": "Controller family",
       "help": "Button names and pictures.",
       "tab": "Controls",
-      "group": "Controllers",
+      "group": "Controller",
       "in": "input",
       "choices": [
         {
@@ -291,7 +315,7 @@
         "fr": {
           "label": "Famille de manette",
           "help": "Noms des boutons et dessin.",
-          "group": "Manettes"
+          "group": "Manette"
         }
       }
     },
@@ -300,7 +324,7 @@
       "label": "Stick dead zone",
       "help": "How far a stick must move before the game sees it.",
       "tab": "Controls",
-      "group": "Sticks and triggers",
+      "group": "Controller",
       "advanced": true,
       "in": "input",
       "slider": {
@@ -318,7 +342,7 @@
         "fr": {
           "label": "Zone morte des sticks",
           "help": "Jusqu'où un stick doit bouger pour que le jeu le voie.",
-          "group": "Sticks et gâchettes"
+          "group": "Manette"
         }
       }
     },

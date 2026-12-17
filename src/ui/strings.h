@@ -30,7 +30,7 @@ namespace torecomp::overlay::str {
     X(page_help, "Help", "Aide")                                                                                            \
     X(restart, "Restart", "Redémarrer")                                                                                     \
     X(quit, "Quit", "Quitter")                                                                                              \
-    X(close_hint, "F1 / Esc: close", "F1 / Échap : fermer")                                                                 \
+    X(close_hint, "%s / Esc: close", "%s / Échap : fermer")                                                                 \
     X(cancel, "Cancel", "Annuler")                                                                                          \
     X(restart_title, "Restart the game?", "Redémarrer la partie ?")                                                         \
     X(restart_body, "Progress that was not saved will be lost.", "La progression non sauvegardée sera perdue.")             \
@@ -57,8 +57,8 @@ namespace torecomp::overlay::str {
     X(save_failed, "The change could not be saved.", "Le changement n'a pas pu être enregistré.")                           \
     X(nothing_here, "Nothing to configure on this page.", "Rien à régler sur cette page.")                                   \
     X(keys_section, "Keys and navigation", "Touches et navigation")                                                         \
-    X(help_open, "F1, the Guide button (or Back + Start) opens and closes this menu.",                                      \
-      "F1, le bouton Guide (ou Retour + Start) ouvre et ferme ce menu.")                                                    \
+    X(help_open, "%s, the Guide button (or Back + Start) opens and closes this menu.",                                      \
+      "%s, le bouton Guide (ou Retour + Start) ouvre et ferme ce menu.")                                                    \
     X(help_nav, "LB/RB or PgUp/PgDn: page. Up/Down: rows. Left/Right: change. A: confirm. B: close.",                       \
       "LB/RB ou PgUp/PgDn : page. Haut/Bas : lignes. Gauche/Droite : modifier. A : valider. B : fermer.")                   \
     X(files_section, "Where the settings are", "Où sont les réglages")                                                      \

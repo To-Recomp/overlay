@@ -90,6 +90,12 @@ A list only the running program knows (audio devices, gamepads). The overlay ask
 
 `Manifest::parse` refuses the whole manifest, naming the setting, when: a setting id is empty or declared twice; a config id is declared twice; a setting has none or several of `choices`/`slider`/`bindings`/`text` (a `dynamic` setting may add `text` but not the others); its `tab` or `page` is unknown; its `l10n` is not an object of objects whose `choices` are strings; its `in` is not a declared config or `args`; `choices` is empty, a choice has no `set` (or has one in `args`), `control` is unknown, `toggle` without exactly two choices, or `control` on anything but `choices`; a slider has `min >= max`, `step <= 0`, a `format` other than the three, or no `key`; a text has no `key`; `bindings.actions` is empty, `bindings.max` is below 1, the separator is empty, or bindings go in `args`; a `defaults`/`when`/`set` value is not a string, number or boolean; `dynamic` lacks `list` or `key`; a config is `ini`, has an unknown `format`, no `file`, or no way to tell toml from json. Fields of the wrong type are refused the same way; fields it does not know are ignored.
 
+**`icon`** (extension, bindings only): `"keyboard"` or `"gamepad"`. The setting's rows start with a line holding that pictogram (Lucide) and the setting's label, and bindings settings with an `icon` that share a `group` share one card, one block a device. Any other value, or `icon` on another kind of setting, refuses the manifest.
+
+**`choices[].warning`** (extension): a text shown under the row, in the warning colour, while that choice is the current one (`l10n.<lang>.warnings` translates them, one entry per choice, empty = none). The shipped `aspect` setting uses it for the experimental widescreen choices.
+
+The settings of one `group` on a page are shown together in one card, the groups in the order they first appear in the manifest (so the fragments can interleave them); a setting with no group is alone.
+
 Key names of bindings are **not** validated by the overlay (the launcher checks them against its own vocabulary): the host captures what it supports, and the program's own parser refuses what it does not take when it re-reads the file.
 
 `Instance` refuses a change (returns false with a message, writes nothing, does not bump `generation()`) when: the setting does not hold its `when`; it is `in: "args"`; its config is unavailable (unknown placeholder, unreadable or invalid file); a choice index does not exist; a number is not finite or outside `min..max`; a text is longer than 256 characters or contains a control character; a bindings change has more than `max` names, an empty name, a name containing the separator, the same name twice, or an action the setting does not have; a TOML value of a choice is not valid TOML.
@@ -107,7 +113,7 @@ Key names of bindings are **not** validated by the overlay (the launcher checks 
 
 | id | page (tab) | key (config) | notes |
 | --- | --- | --- | --- |
-| `aspect` | video (Display) | `video/aspect` (main) | `fit`, `stretch`, `wide16x9`, `wide21x9` |
+| `aspect` | video (Display) | `video/aspect` (main) | `fit`, `stretch`, `widescreen16x9`, `widescreen21x9` (more scene at the sides, with a warning: experimental), `wide16x9`, `wide21x9` (stretched) |
 | `fullscreen` | video (Display) | `video/fullscreen` (main) | toggle |
 | `vsync` | video (Display) | `video/vsync` (main) | toggle |
 | `stats` | video (Display) | `video/stats` (main) | `off`, `fps`, `detailed` |
@@ -131,8 +137,7 @@ of the `main` config, with French texts, and the rows that start actions (take a
 | --- | --- | --- | --- |
 | `speed_fast`, `speed_slow` | speed | `speed/fast`, `speed/slow` | x2..x8, x0.5..x0.1 |
 | `speed_audio` | speed | `speed/audio` | toggle |
-| `speed_keys`, `speed_pad` | speed | `speed/fast_key`, `speed/slow_key`, `speed/fast_pad`, `speed/slow_pad` | bindings (a key and a pad one), held |
-| `capture_keys` | capture | `capture/screenshot_key`, `capture/video_key` | bindings |
+| `shortcuts_keys`, `shortcuts_pad` | controls | `speed/fast_key`, `speed/slow_key`, `capture/screenshot_key`, `capture/video_key`, `overlay/key`; `speed/fast_pad`, `speed/slow_pad`, `overlay/pad` | bindings (one block a device, with its pictogram), group `Shortcuts` |
 | `capture_quality` | capture | `capture/video_crf` | 28 / 23 / 18 |
 | `capture_screenshot_dir`, `capture_video_dir`, `capture_ffmpeg` | capture | `capture/screenshot_dir`, `capture/video_dir`, `capture/ffmpeg` | text; empty folder = the runtime's default |
 | `card_copies` | memory-card | `memory_card/copies` | backups kept |
@@ -157,6 +162,7 @@ Merges the fragments into a game's manifest: the fragments' `config` and `settin
 Beyond showing and editing rows, the overlay reads four keys, by convention, so a game that wants them keeps these names. All are read with `Instance::raw`, which falls back to the manifest's default.
 
 - `main` config, `video/stats`: `"fps"` shows the frame rate over the game (`Overlay::draw(..., game_fps)`), `"detailed"` adds the frame time, a graph of the last frames, the lowest frame rates and the program's own figures (`Host::stats()`); anything else (`"off"`) hides it.
+- `main` config, `overlay/key`: the keys that open and close the panel, from a bindings action whose `key` is `overlay/key` (F1 when the game has none); the overlay shows the first one in its hints. `overlay/pad` is the same for the pad and is read by the program, not by the overlay.
 - `main` config, `overlay/language`: `"en"` (default) or `"fr"`, the language of the overlay's own texts and of the `l10n` entries.
 - `main` config, `overlay/scale`: 0.75 to 1.5 (default 1), multiplies the size of the panel and of the statistics.
 - `input` config, `glyphs`: which controller's button names the overlay shows (`GameCube`, `Xbox`, `Nintendo`, `PlayStation`).

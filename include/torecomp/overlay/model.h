@@ -21,6 +21,7 @@ enum class ChoiceStyle { Toggle, Segmented, Dropdown };
 struct Choice {
     std::string label;
     std::map<std::string, std::string> set;  // "table/key" -> TOML text of the value ("\"fit\"", "true", "1")
+    std::string warning;                     // shown under the row, in the warning colour, while this choice is the current one (extension `warning`)
 };
 
 struct Slider {
@@ -58,10 +59,12 @@ struct Localized {
     std::string label, help, group, empty_label;
     std::vector<std::string> choices;  // one label per choice, in order; shorter lists leave the rest untranslated
     std::vector<std::string> actions;  // bindings: one label per action, in order
+    std::vector<std::string> warnings; // one `warning` per choice, in order
 };
 
 struct Setting {
     std::string id, label, help, group;
+    std::string icon;          // a bindings setting: the pictogram of its device shown above its rows ("keyboard" or "gamepad"; extension `icon`)
     std::string tab = "Game";  // Display, Graphics, Audio, Controls, Saves or Game
     std::string page;          // the overlay's page (extension `page`, see page_ids()); empty: the one of `tab`
     std::map<std::string, Localized> l10n;  // by language code ("fr")
