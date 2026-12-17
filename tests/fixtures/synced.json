@@ -670,22 +670,22 @@
             "pad": true
           },
           {
-            "label": "Stick up",
+            "label": "Control stick up",
             "key": "gamepad/stick_up",
             "pad": true
           },
           {
-            "label": "Stick down",
+            "label": "Control stick down",
             "key": "gamepad/stick_down",
             "pad": true
           },
           {
-            "label": "Stick left",
+            "label": "Control stick left",
             "key": "gamepad/stick_left",
             "pad": true
           },
           {
-            "label": "Stick right",
+            "label": "Control stick right",
             "key": "gamepad/stick_right",
             "pad": true
           },
