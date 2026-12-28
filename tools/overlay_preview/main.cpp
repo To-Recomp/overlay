@@ -10,6 +10,7 @@
 //   --caps LIST      the host capabilities to declare, comma separated (speed,pause,states,resolution,widescreen,language) or
 //                    "all"; rows whose `requires` names another are hidden (default: none)
 //   --demo           fill the pages only a runtime can (capture, memory card, quick saves, mods, cheats, help) with sample rows
+//   --toast TEXT     Overlay::notify(TEXT) at the fourth frame (a toast when the overlay is closed)
 //   --frames N       close the window after N frames (default: until it is closed or Quit is chosen)
 //   --size WxH       window size in pixels (default 1280x720)
 //   --pages K        press Page Down K times once the overlay is open (to see a later page)
@@ -130,6 +131,7 @@ public:
     }
 
     std::vector<ov::HostSection> sections(const std::string& page) override {
+        if (!demo) return {};
         using Kind = ov::HostRow::Kind;
         const auto row = [](Kind kind, std::string id, std::string label, std::string help = {}) {
             ov::HostRow r;
@@ -340,13 +342,14 @@ int main(int argc, char** argv) {
     bool open = false, demo = false;
     long frames = -1;
     int width = 1280, height = 720, pages = 0;
-    std::string screenshot, keys, caps;
+    std::string screenshot, keys, caps, toast;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--manifest") && i + 1 < argc) manifest = argv[++i];
         else if (!std::strcmp(argv[i], "--data") && i + 1 < argc) data = argv[++i];
         else if (!std::strcmp(argv[i], "--open")) open = true;
         else if (!std::strcmp(argv[i], "--demo")) demo = true;
         else if (!std::strcmp(argv[i], "--caps") && i + 1 < argc) caps = argv[++i];
+        else if (!std::strcmp(argv[i], "--toast") && i + 1 < argc) toast = argv[++i];
         else if (!std::strcmp(argv[i], "--pages") && i + 1 < argc) pages = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--screenshot") && i + 1 < argc) screenshot = argv[++i];
         else if (!std::strcmp(argv[i], "--keys") && i + 1 < argc) keys = argv[++i];
@@ -485,6 +488,7 @@ int main(int argc, char** argv) {
         const double dt = double(now - last) / double(SDL_GetPerformanceFrequency());
         last = now;
         if (dt > 0.0) fps = fps == 0.0 ? 1.0 / dt : fps * 0.9 + 0.1 / dt;
+        if (n == 3 && !toast.empty()) overlay->notify(toast, false);
         overlay->draw(w, h, fps);
         if (!screenshot.empty() && frames >= 0 && n == frames - 1) write_screenshot(screenshot, w, h);
         SDL_GL_SwapWindow(window);

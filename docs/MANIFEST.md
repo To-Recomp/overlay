@@ -43,6 +43,7 @@ Placeholders in a path: `{data}` (the game's data folder), `{install}`, `{home}`
 | `group` | The title of the card the row is in (a run of rows with the same group is one card). |
 | `l10n` | Extension, ignored by the launcher: the row's texts in other languages, `{ "fr": { "label": ..., "help": ..., "group": ..., "choices": [...], "actions": [...], "empty_label": ... } }`. Every member is optional; the overlay shows them when its language (`overlay/language`) is that one and falls back to the manifest's own text for what is missing. `choices` has one label per choice and `actions` one label per binding action, in order. |
 | `advanced` | For the launcher: hidden until its "advanced options" are shown. The overlay ignores it and shows every setting. Also true when `group` is listed in the top-level `groups` with `"advanced": true`. |
+| `requires` | Extension, ignored by the launcher: a host capability name, or a list of them (`"requires": "states"`). The overlay shows the row only when the host's `Host::supports(name)` is true for every one; without a host nothing that requires anything is shown. Rows without `requires` are always shown. The names the shipped fragments use are in "Emulation fragment" below. |
 | `in` | The `config` id the keys belong to (default `main`), or `"args"` (command line: the launcher remembers the value; the overlay shows nothing for it and refuses to write it). |
 | `when` | `{ "table/key": "value" }`: the row is greyed out and refuses changes unless every key currently has that value. The value is looked up like any other: the file, else a `defaults` entry of the same config. |
 | `defaults` | `{ "table/key": value }`: what a key means when the file lacks it. |
@@ -146,16 +147,40 @@ of the `main` config, with French texts, and the rows that start actions (take a
 
 **Bindings belong to each platform.** A platform's runtime ships its own `bindings` setting(s) with its own actions (a GameCube pad has Z and a C-stick, a PS2 pad has L2 and R3...), in the `input` config, as a second fragment next to it. `packaging/bindings-gamecube.json` is the GameCube one, for gcrecomp and tos-recomp: a `settings` array with `keyboard` and `gamepad` (20 and 12 actions, with their defaults and the `names` table that maps the launcher's `Shift`, `Ctrl`, `Alt`, `Page Up`, `Page Down`, `Caps Lock` to SDL's). It has no `config` of its own: it needs the `input` config of the shared fragment.
 
+### The emulation fragment
+
+`packaging/emulation-manifest.json` is for the players that run a console game in an emulator or recompiled runtime (SFC, GBA, PS1, PSP). It has no `config`: its settings write to the `main` config (`{data}/settings.toml`). Every row carries `requires`, so a player shows exactly the ones its `Host::supports` declares (`include/torecomp/overlay/host.h`, namespace `capability`). The launcher knows nothing about capabilities and shows every row of the manifest it is given: a game's `recomplauncher.json` therefore leaves out (`tools/sync-manifest.py --skip ID`) the rows its runtime cannot honour.
+
+| id | capability | page | key | values (default first) |
+| --- | --- | --- | --- | --- |
+| `emu_speed` | `speed` | speed | `emulation/speed` | `1`, `2`, `4` |
+| `emu_pause` | `pause` | speed | `emulation/pause_in_menu` | `true`, `false` |
+| `emu_resolution` | `resolution` | video | `video/resolution` | `1`..`4` (internal render scale) |
+| `emu_aspect` | `widescreen` | video | `video/aspect` | `"original"`, `"wide"` |
+| `emu_state_slot` | `states` | quick-saves | `emulation/state_slot` | `1`..`4` |
+| `emu_language` | `language` | language | `game/language` | `""` (the game decides), `"en"`, `"de"`, `"fr"`, `"it"`, `"es"` |
+| `emu_speed_keys`, `emu_speed_pad` | `speed` | controls | `keys/fast_forward` (`Tab`), `pad/fast_forward` (none) | hold; runs at 4x |
+| `emu_states_keys`, `emu_states_pad` | `states` | controls | `keys/state_save` (`F5`), `keys/state_load` (`F7`), `pad/state_save`, `pad/state_load` (none) | |
+
+The defaults are the fragment's `defaults`: a runtime must apply the same ones when the key is absent. The two `Shortcuts` settings of each device share one list (one column a device).
+
+What the overlay itself does with them, beyond editing the keys:
+
+- **Pause.** While the menu is open and `emulation/pause_in_menu` is not `false` (absent = on) the overlay calls `Host::set_paused(true)` (and `false` when it closes or the player turns the setting off with the menu open); `Overlay::paused()` says the same. Only when the host supports `pause`.
+- **Save states.** When the host supports `states` the Quick saves page gets a "Save states" card of the overlay's own: "Save state" and "Load state" rows acting on the slot of `emulation/state_slot` (1 when absent), the slot's date from `Host::state_info`, the outcome (`StateResult::message`, in the overlay's language) shown at the foot of the page, in the error colour when `ok` is false. Overwriting a used slot asks for a second click.
+- **Messages.** `Overlay::notify(text, error)` (same thread as `draw`) puts a message of the host's own (a state saved or refused by its hotkey) in that line when the menu is open, else as a toast over the game for about 2.5 seconds.
+- A `bindings` row of a group with one `icon` per device is one column a device even when several settings (here: speed controls and state controls) share the icon.
+
 ### `tools/sync-manifest.py`
 
 ```
 tools/sync-manifest.py MANIFEST.json --fragment packaging/settings-manifest.json \
-                       [--fragment packaging/bindings-gamecube.json]... [--check]
+                       [--fragment packaging/bindings-gamecube.json]... [--skip ID]... [--check]
 ```
 
-Merges the fragments into a game's manifest: the fragments' `config` and `settings` entries first, in the fragments' order (an entry with the same `id` in the game's manifest is replaced), the game's own entries after them in their order. Nothing else in the manifest is touched. The file is written with 2-space indent, UTF-8, a final newline. `--check` changes nothing and exits 1 naming each manifest that is out of date.
+Merges the fragments into a game's manifest: the fragments' `config` and `settings` entries first, in the fragments' order (an entry with the same `id` in the game's manifest is replaced), the game's own entries after them in their order. Nothing else in the manifest is touched. The file is written with 2-space indent, UTF-8, a final newline. `--skip ID` (repeatable) leaves that fragment entry out, for a runtime without the feature. `--check` changes nothing and exits 1 naming each manifest that is out of date.
 
-`tools/manifest-check.sh [--bindings FRAGMENT | --fragment FRAGMENT]... MANIFEST.json...` runs `--check` with `packaging/settings-manifest.json` and the given fragments (CI of a game: `manifest-check.sh --bindings packaging/bindings-gamecube.json packaging/recomplauncher.json`).
+`tools/manifest-check.sh [--bindings FRAGMENT | --fragment FRAGMENT | --skip ID]... MANIFEST.json...` runs `--check` with `packaging/settings-manifest.json` and the given fragments (a manifest that does not use the shared fragment, like the emulation players', calls `sync-manifest.py --fragment packaging/emulation-manifest.json [--skip ID]... --check` directly) (CI of a game: `manifest-check.sh --bindings packaging/bindings-gamecube.json packaging/recomplauncher.json`).
 
 ## Conventions the overlay itself reads
 

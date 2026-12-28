@@ -21,6 +21,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <chrono>
 #include <array>
 #include <cctype>
 #include <cmath>
@@ -168,6 +169,9 @@ struct State {
     int last_page = -1;
     std::string error;
     std::string notice;   // the outcome of a state action that went well, shown like an error but not in its colour
+    std::string toast;    // Overlay::notify while the menu is closed: drawn over the game until `toast_until`
+    bool toast_error = false;
+    double toast_until = 0.0;  // seconds on the steady clock
     bool paused = false;  // open with pause_in_menu on: what the host was last told through Host::set_paused
     struct StateCache {
         int slot = 0;
@@ -760,7 +764,16 @@ void draw_merged_bindings(const std::vector<int>& members, bool on) {
         for (const BindingAction& a : setting(idx).bindings.actions)
             if (std::find(labels.begin(), labels.end(), a.label) == labels.end()) labels.push_back(a.label);
     const float button_w = 150.0f * u, gap = th::tok::space_sm * u;  // fixed widths: a device's column is the same on every row
-    const int columns = static_cast<int>(members.size());
+    // One column a device: settings with the same icon (the speed controls and the state controls, both for the keyboard) share it.
+    std::vector<std::string> icons;
+    std::vector<int> member_column;
+    for (const int idx : members) {
+        const std::string& icon = setting(idx).icon;
+        auto it = std::find(icons.begin(), icons.end(), icon);
+        if (it == icons.end()) it = icons.insert(icons.end(), icon);
+        member_column.push_back(static_cast<int>(it - icons.begin()));
+    }
+    const int columns = static_cast<int>(icons.size());
     const auto column_right = [&](float x1, int column) { return x1 - float(columns - 1 - column) * (button_w + gap); };
     // The pictogram of each device once, at the head of its column.
     {
@@ -770,7 +783,7 @@ void draw_merged_bindings(const std::vector<int>& members, bool on) {
         head.top = g_card.y;
         head.h = 44.0f * u;
         for (int c = 0; c < columns; ++c)
-            th::icon(dl(), setting(members[static_cast<size_t>(c)]).icon == "keyboard" ? th::Icon::Keyboard : th::Icon::Gamepad,
+            th::icon(dl(), icons[static_cast<size_t>(c)] == "keyboard" ? th::Icon::Keyboard : th::Icon::Gamepad,
                      ImVec2(column_right(head.x1, c) - button_w * 0.5f, head.top + head.h * 0.5f + 2.0f * u), 24.0f * u, th::u32(th::palette().accent));
         g_row = RowState{};
         row_end(head);
@@ -801,7 +814,7 @@ void draw_merged_bindings(const std::vector<int>& members, bool on) {
             if (wait) waiting_text = pad ? tr(Id::press_pad) : tr(Id::press_key);
             std::string text = wait ? tr(Id::press_pad_short) : names.empty() ? "-" : bound_text(names, pad);
             text = th::fit(th::semibold(), th::tok::font_control * u * 0.9f, text.c_str(), button_w - 20.0f * u);
-            devices.push_back(Device{idx, a, pad, !names.empty(), std::move(text), static_cast<int>(mi)});
+            devices.push_back(Device{idx, a, pad, !names.empty(), std::move(text), member_column[mi]});
         }
         const float total = float(columns) * (button_w + gap) - gap;
         const std::string help = waiting_here ? waiting_text + "  " + tr(Id::press_hint) : std::string();
@@ -1975,6 +1988,22 @@ void refresh_detailed_stats() {
 
 // The statistics over the game: the frame rate, and in the detailed view the frame time, the graph of the last frames, the lowest frame rates and the figures
 // the host gives (processor, graphics card, memory...).
+double steady_now() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+bool toast_active() { return !g.toast.empty() && steady_now() < g.toast_until; }
+
+// A short message over the game (a state saved by its key), bottom centre.
+void draw_toast() {
+    const float u = g.hud_u;
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    const float size = th::tok::font_control * u, pad = 14.0f * u;
+    const float w = std::min(th::text_width(th::regular(), size, g.toast.c_str()) + 2.0f * th::tok::space_lg * u + 12.0f * u, display.x * 0.9f), h = size + 2.0f * pad;
+    const ImVec2 min((display.x - w) * 0.5f, display.y - h - 28.0f * u);
+    th::note(ImGui::GetForegroundDrawList(), min, ImVec2(min.x + w, min.y + h), g.toast.c_str(), g.toast_error, u);
+}
+
 void draw_stats(double fps) {
     const float u = g.hud_u;
     ImDrawList* fg = ImGui::GetForegroundDrawList();
@@ -2207,6 +2236,19 @@ bool Overlay::visible() const { return g.inited && g.visible; }
 
 void Overlay::set_visible(bool visible) { set_visible_impl(visible); }
 
+void Overlay::notify(const std::string& message, bool error) {
+    if (!g.inited) return;
+    if (g.visible) {
+        g.error.clear();
+        g.notice.clear();
+        (error ? g.error : g.notice) = message;
+    } else {
+        g.toast = message;
+        g.toast_error = error;
+        g.toast_until = steady_now() + 2.5;
+    }
+}
+
 bool Overlay::paused() const { return g.inited && g.paused; }
 
 bool Overlay::quit_requested() const { return g.quit; }
@@ -2260,7 +2302,7 @@ void Overlay::draw(int window_w, int window_h, double game_fps) {
     // The Guide button (or a combination): polled here, so it works with the overlay closed too.
     if (g.host && g.host->take_toggle_request()) set_visible_impl(!g.visible);
     refresh_cache();
-    if (!g.visible && g.stats_mode == 0) return;
+    if (!g.visible && g.stats_mode == 0 && !toast_active()) return;
 
     // The panel keeps the design's proportions and follows the window's height (1x at 1080 px), never below kMinScale
     // unless the window is too small to hold it; the player's `overlay/scale` multiplies it.
@@ -2300,6 +2342,7 @@ void Overlay::draw(int window_w, int window_h, double game_fps) {
     ++g.frames;
     if (g.visible) draw_panel();
     if (g.stats_mode != 0) draw_stats(game_fps);
+    if (!g.visible && toast_active()) draw_toast();
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 }

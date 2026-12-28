@@ -183,7 +183,7 @@
       "help": "The slot the Save state and Load state actions and controls use. A state is a snapshot of the whole game; the game's own save is never touched.",
       "tab": "Saves",
       "page": "quick-saves",
-      "group": "Save states",
+      "group": "Slot",
       "requires": "states",
       "control": "segmented",
       "choices": [
@@ -219,7 +219,7 @@
         "fr": {
           "label": "Emplacement d'état",
           "help": "L'emplacement utilisé par les actions et commandes Sauvegarder l'état et Charger l'état. Un état est un instantané du jeu entier ; la sauvegarde du jeu n'est jamais touchée.",
-          "group": "États de sauvegarde",
+          "group": "Emplacement",
           "choices": [
             "1",
             "2",
