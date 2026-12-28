@@ -145,7 +145,7 @@ of the `main` config, with French texts, and the rows that start actions (take a
 | `card_import_dir`, `card_export_dir` | memory-card | `memory_card/import_dir`, `memory_card/export_dir` | text |
 | `cheats_folder` | cheats | `cheats/folder` | text |
 
-**Bindings belong to each platform.** A platform's runtime ships its own `bindings` setting(s) with its own actions (a GameCube pad has Z and a C-stick, a PS2 pad has L2 and R3...), in the `input` config, as a second fragment next to it. `packaging/bindings-gamecube.json` is the GameCube one, for gcrecomp and tos-recomp: a `settings` array with `keyboard` and `gamepad` (20 and 12 actions, with their defaults and the `names` table that maps the launcher's `Shift`, `Ctrl`, `Alt`, `Page Up`, `Page Down`, `Caps Lock` to SDL's). It has no `config` of its own: it needs the `input` config of the shared fragment.
+**Bindings belong to each platform.** A platform's runtime ships its own `bindings` setting(s) with its own actions (a GameCube pad has Z and a C-stick, a PS2 pad has L2 and R3...), in the `input` config, as a second fragment next to it. `packaging/bindings-gamecube.json` is the GameCube one, for gcrecomp and tos-recomp: a `settings` array with `keyboard` and `gamepad` (`bindings-xbox360.json` is the Xbox 360 one; GameCube has 20 and 12 actions, with their defaults and the `names` table that maps the launcher's `Shift`, `Ctrl`, `Alt`, `Page Up`, `Page Down`, `Caps Lock` to SDL's). It has no `config` of its own: it needs the `input` config of the shared fragment.
 
 ### The emulation fragment
 
@@ -175,12 +175,12 @@ What the overlay itself does with them, beyond editing the keys:
 
 ```
 tools/sync-manifest.py MANIFEST.json --fragment packaging/settings-manifest.json \
-                       [--fragment packaging/bindings-gamecube.json]... [--skip ID]... [--check]
+                       [--fragment packaging/bindings-gamecube.json]... [--keep ID]... [--skip ID]... [--check]
 ```
 
-Merges the fragments into a game's manifest: the fragments' `config` and `settings` entries first, in the fragments' order (an entry with the same `id` in the game's manifest is replaced), the game's own entries after them in their order. Nothing else in the manifest is touched. The file is written with 2-space indent, UTF-8, a final newline. `--skip ID` (repeatable) leaves that fragment entry out, for a runtime without the feature. `--check` changes nothing and exits 1 naming each manifest that is out of date.
+Merges the fragments into a game's manifest: the fragments' `config` and `settings` entries first, in the fragments' order (an entry with the same `id` in the game's manifest is replaced), the game's own entries after them in their order. Nothing else in the manifest is touched. The file is written with 2-space indent, UTF-8, a final newline. `--skip ID` (repeatable) leaves that fragment entry out, for a runtime without the feature. `--keep ID` (repeatable) lets the game's own entry of that id stand for the fragment's one, at its place: fewer picture shapes, other defaults. `--check` changes nothing and exits 1 naming each manifest that is out of date.
 
-`tools/manifest-check.sh [--bindings FRAGMENT | --fragment FRAGMENT | --skip ID]... MANIFEST.json...` runs `--check` with `packaging/settings-manifest.json` and the given fragments (a manifest that does not use the shared fragment, like the emulation players', calls `sync-manifest.py --fragment packaging/emulation-manifest.json [--skip ID]... --check` directly) (CI of a game: `manifest-check.sh --bindings packaging/bindings-gamecube.json packaging/recomplauncher.json`).
+`tools/manifest-check.sh [--bindings FRAGMENT | --fragment FRAGMENT | --keep ID | --skip ID]... MANIFEST.json...` runs `--check` with `packaging/settings-manifest.json` and the given fragments (a manifest that does not use the shared fragment, like the emulation players', calls `sync-manifest.py --fragment packaging/emulation-manifest.json [--skip ID]... --check` directly) (CI of a game: `manifest-check.sh --bindings packaging/bindings-gamecube.json packaging/recomplauncher.json`).
 
 ## Conventions the overlay itself reads
 

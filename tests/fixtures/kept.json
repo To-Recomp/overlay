@@ -1,0 +1,1545 @@
+{
+  "format": 1,
+  "repo": "Example/example-recomp",
+  "inputs": [
+    {
+      "id": "disc1",
+      "role": "disc",
+      "label": "Disc 1",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "iso",
+            "gcm",
+            "rvz"
+          ]
+        }
+      ]
+    }
+  ],
+  "prepare": {
+    "program": [
+      "example-prepare"
+    ],
+    "args": [
+      "{input:disc1}",
+      "--data",
+      "{data}"
+    ],
+    "done": [
+      "{data}/bin/example_boot"
+    ],
+    "keeps_copy": true
+  },
+  "start": {
+    "program": [
+      "example-start"
+    ]
+  },
+  "saves": [
+    "{data}/saves"
+  ],
+  "config": [
+    {
+      "id": "main",
+      "format": "toml",
+      "file": "{data}/settings.toml"
+    },
+    {
+      "id": "input",
+      "format": "toml",
+      "file": "{data}/input.toml"
+    }
+  ],
+  "settings": [
+    {
+      "id": "aspect",
+      "label": "Picture shape",
+      "help": "The game is 4:3. 16:9 and 21:9 show more of the scene; the other wide choices stretch the picture.",
+      "tab": "Display",
+      "group": "Display",
+      "choices": [
+        {
+          "label": "Original 4:3",
+          "set": {
+            "video/aspect": "\"fit\""
+          }
+        },
+        {
+          "label": "Fill the window",
+          "set": {
+            "video/aspect": "\"stretch\""
+          }
+        },
+        {
+          "label": "16:9",
+          "set": {
+            "video/aspect": "\"widescreen16x9\""
+          },
+          "warning": "Experimental. The game is made for 4:3: 3D scenes show more at the sides, while menus and videos stay 4:3. Things may pop in at the edges and some effects may look wrong."
+        },
+        {
+          "label": "21:9",
+          "set": {
+            "video/aspect": "\"widescreen21x9\""
+          },
+          "warning": "Experimental. The game is made for 4:3: 3D scenes show more at the sides, while menus and videos stay 4:3. Things may pop in at the edges and some effects may look wrong."
+        },
+        {
+          "label": "Stretched to 16:9",
+          "set": {
+            "video/aspect": "\"wide16x9\""
+          }
+        },
+        {
+          "label": "Stretched to 21:9",
+          "set": {
+            "video/aspect": "\"wide21x9\""
+          }
+        }
+      ],
+      "defaults": {
+        "video/aspect": "\"fit\""
+      },
+      "l10n": {
+        "fr": {
+          "label": "Forme de l'image",
+          "help": "Le jeu est en 4:3. Le 16:9 et le 21:9 montrent plus de décor ; les autres choix larges étirent l'image.",
+          "group": "Affichage",
+          "choices": [
+            "Original 4:3",
+            "Remplir la fenêtre",
+            "16:9",
+            "21:9",
+            "Étiré en 16:9",
+            "Étiré en 21:9"
+          ],
+          "warnings": [
+            "",
+            "",
+            "Expérimental. Le jeu est conçu pour le 4:3 : les scènes 3D montrent plus de décor sur les côtés, alors que les menus et les vidéos restent en 4:3. Des éléments peuvent apparaître d'un coup sur les bords et certains effets peuvent mal s'afficher.",
+            "Expérimental. Le jeu est conçu pour le 4:3 : les scènes 3D montrent plus de décor sur les côtés, alors que les menus et les vidéos restent en 4:3. Des éléments peuvent apparaître d'un coup sur les bords et certains effets peuvent mal s'afficher.",
+            "",
+            ""
+          ]
+        }
+      }
+    },
+    {
+      "id": "fullscreen",
+      "label": "Full screen",
+      "help": "Fills the whole screen; off keeps a window. The in-game menu (F1, Video) changes the same setting.",
+      "tab": "Display",
+      "group": "Display",
+      "control": "toggle",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "video/fullscreen": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "video/fullscreen": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "video/fullscreen": "true"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Plein écran",
+          "help": "Remplit tout l'écran ; désactivé, le jeu reste dans une fenêtre. Le menu du jeu (F1, Vidéo) change le même réglage.",
+          "group": "Affichage",
+          "choices": [
+            "Désactivé",
+            "Activé"
+          ]
+        }
+      }
+    },
+    {
+      "id": "vsync",
+      "label": "V-Sync",
+      "help": "Waits for the screen's refresh: no tearing, a little more delay.",
+      "tab": "Display",
+      "group": "Display",
+      "control": "toggle",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "video/vsync": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "video/vsync": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "video/vsync": "true"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Vsync",
+          "help": "Attend le rafraîchissement de l'écran : pas de déchirure, un peu plus de latence.",
+          "group": "Affichage",
+          "choices": [
+            "Désactivée",
+            "Activée"
+          ]
+        }
+      }
+    },
+    {
+      "id": "stats",
+      "label": "Statistics",
+      "help": "Draws the frame rate over the game; the detailed view adds the frame time and the worst frames.",
+      "tab": "Display",
+      "group": "Overlay",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "video/stats": "\"off\""
+          }
+        },
+        {
+          "label": "Frame rate",
+          "set": {
+            "video/stats": "\"fps\""
+          }
+        },
+        {
+          "label": "Detailed",
+          "set": {
+            "video/stats": "\"detailed\""
+          }
+        }
+      ],
+      "defaults": {
+        "video/stats": "\"off\""
+      },
+      "l10n": {
+        "fr": {
+          "label": "Statistiques",
+          "help": "Affiche la cadence d'images sur le jeu ; la vue détaillée ajoute le temps d'image et les pires images.",
+          "group": "Overlay",
+          "choices": [
+            "Désactivées",
+            "Cadence",
+            "Détaillées"
+          ]
+        }
+      }
+    },
+    {
+      "id": "overlay_scale",
+      "label": "Overlay size",
+      "help": "Scales this menu and the statistics. 100% follows the height of the window.",
+      "tab": "Display",
+      "group": "Overlay",
+      "slider": {
+        "key": "overlay/scale",
+        "min": 0.75,
+        "max": 1.5,
+        "step": 0.05,
+        "format": "%.2f",
+        "percent": true
+      },
+      "defaults": {
+        "overlay/scale": "1.0"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Taille de l'overlay",
+          "help": "Agrandit ou réduit ce menu et les statistiques. 100 % suit la hauteur de la fenêtre.",
+          "group": "Overlay"
+        }
+      }
+    },
+    {
+      "id": "volume",
+      "label": "Master volume",
+      "help": "How loud the game is.",
+      "tab": "Audio",
+      "group": "Volume and output",
+      "slider": {
+        "key": "audio/volume",
+        "min": 0,
+        "max": 1,
+        "step": 0.05,
+        "format": "%.2f",
+        "percent": true
+      },
+      "defaults": {
+        "audio/volume": "1.0"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Volume général",
+          "help": "Le niveau sonore du jeu.",
+          "group": "Volume et sortie"
+        }
+      }
+    },
+    {
+      "id": "device",
+      "label": "Output device",
+      "help": "Where the sound plays. Refreshed every 2 seconds; changes take effect at once.",
+      "tab": "Audio",
+      "group": "Volume and output",
+      "text": {
+        "key": "audio/device"
+      },
+      "dynamic": {
+        "list": "audio.devices",
+        "key": "audio/device",
+        "empty_label": "System default"
+      },
+      "defaults": {
+        "audio/device": "\"\""
+      },
+      "l10n": {
+        "fr": {
+          "label": "Périphérique de sortie",
+          "help": "Où le son est joué. Actualisé toutes les 2 secondes ; le changement est immédiat.",
+          "group": "Volume et sortie",
+          "empty_label": "Par défaut du système"
+        }
+      }
+    },
+    {
+      "id": "glyphs",
+      "label": "Controller family",
+      "help": "Button names and pictures.",
+      "tab": "Controls",
+      "group": "Controller",
+      "in": "input",
+      "choices": [
+        {
+          "label": "GameCube",
+          "set": {
+            "glyphs": "\"GameCube\""
+          }
+        },
+        {
+          "label": "Xbox",
+          "set": {
+            "glyphs": "\"Xbox\""
+          }
+        },
+        {
+          "label": "Nintendo",
+          "set": {
+            "glyphs": "\"Nintendo\""
+          }
+        },
+        {
+          "label": "PlayStation",
+          "set": {
+            "glyphs": "\"PlayStation\""
+          }
+        }
+      ],
+      "defaults": {
+        "glyphs": "\"GameCube\""
+      },
+      "l10n": {
+        "fr": {
+          "label": "Famille de manette",
+          "help": "Noms des boutons et dessin.",
+          "group": "Manette"
+        }
+      }
+    },
+    {
+      "id": "stick_deadzone",
+      "label": "Stick dead zone",
+      "help": "How far a stick must move before the game sees it.",
+      "tab": "Controls",
+      "group": "Controller",
+      "advanced": true,
+      "in": "input",
+      "slider": {
+        "key": "stick_deadzone",
+        "min": 0,
+        "max": 0.5,
+        "step": 0.01,
+        "format": "%.2f",
+        "percent": true
+      },
+      "defaults": {
+        "stick_deadzone": "0.125"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Zone morte des sticks",
+          "help": "Jusqu'où un stick doit bouger pour que le jeu le voie.",
+          "group": "Manette"
+        }
+      }
+    },
+    {
+      "id": "overlay_language",
+      "label": "Overlay language",
+      "help": "Independent of the game's language. Applies at once.",
+      "tab": "Controls",
+      "page": "language",
+      "group": "Overlay language",
+      "choices": [
+        {
+          "label": "English",
+          "set": {
+            "overlay/language": "\"en\""
+          }
+        },
+        {
+          "label": "Français",
+          "set": {
+            "overlay/language": "\"fr\""
+          }
+        }
+      ],
+      "defaults": {
+        "overlay/language": "\"en\""
+      },
+      "l10n": {
+        "fr": {
+          "label": "Langue de l'overlay",
+          "help": "Indépendante de la langue du jeu. S'applique tout de suite.",
+          "group": "Langue de l'overlay"
+        }
+      }
+    },
+    {
+      "id": "keyboard",
+      "label": "Keyboard",
+      "help": "Up to two keys per control. F1 and F10 are reserved for the in-game menu.",
+      "tab": "Controls",
+      "group": "Game controls",
+      "l10n": {
+        "fr": {
+          "label": "Clavier",
+          "help": "Jusqu'à deux touches par commande. F1 et F10 sont réservées au menu du jeu.",
+          "group": "Commandes du jeu",
+          "actions": [
+            "A",
+            "B",
+            "X",
+            "Y",
+            "Start",
+            "Z",
+            "L",
+            "R",
+            "Croix haut",
+            "Croix bas",
+            "Croix gauche",
+            "Croix droite",
+            "Stick haut",
+            "Stick bas",
+            "Stick gauche",
+            "Stick droite",
+            "Stick C haut",
+            "Stick C bas",
+            "Stick C gauche",
+            "Stick C droite"
+          ]
+        }
+      },
+      "in": "input",
+      "bindings": {
+        "separator": "|",
+        "max": 2,
+        "names": {
+          "Shift": "Left Shift",
+          "Ctrl": "Left Ctrl",
+          "Alt": "Left Alt",
+          "Page Up": "PageUp",
+          "Page Down": "PageDown",
+          "Caps Lock": "CapsLock"
+        },
+        "actions": [
+          {
+            "label": "A",
+            "key": "keyboard/a"
+          },
+          {
+            "label": "B",
+            "key": "keyboard/b"
+          },
+          {
+            "label": "X",
+            "key": "keyboard/x"
+          },
+          {
+            "label": "Y",
+            "key": "keyboard/y"
+          },
+          {
+            "label": "Start",
+            "key": "keyboard/start"
+          },
+          {
+            "label": "Z",
+            "key": "keyboard/z"
+          },
+          {
+            "label": "L",
+            "key": "keyboard/l"
+          },
+          {
+            "label": "R",
+            "key": "keyboard/r"
+          },
+          {
+            "label": "D-pad up",
+            "key": "keyboard/dpad_up"
+          },
+          {
+            "label": "D-pad down",
+            "key": "keyboard/dpad_down"
+          },
+          {
+            "label": "D-pad left",
+            "key": "keyboard/dpad_left"
+          },
+          {
+            "label": "D-pad right",
+            "key": "keyboard/dpad_right"
+          },
+          {
+            "label": "Control stick up",
+            "key": "keyboard/stick_up"
+          },
+          {
+            "label": "Control stick down",
+            "key": "keyboard/stick_down"
+          },
+          {
+            "label": "Control stick left",
+            "key": "keyboard/stick_left"
+          },
+          {
+            "label": "Control stick right",
+            "key": "keyboard/stick_right"
+          },
+          {
+            "label": "C-stick up",
+            "key": "keyboard/cstick_up"
+          },
+          {
+            "label": "C-stick down",
+            "key": "keyboard/cstick_down"
+          },
+          {
+            "label": "C-stick left",
+            "key": "keyboard/cstick_left"
+          },
+          {
+            "label": "C-stick right",
+            "key": "keyboard/cstick_right"
+          }
+        ]
+      },
+      "defaults": {
+        "keyboard/a": "Return|Z",
+        "keyboard/b": "X|Backspace",
+        "keyboard/x": "C",
+        "keyboard/y": "V",
+        "keyboard/start": "Space",
+        "keyboard/z": "W",
+        "keyboard/l": "Q",
+        "keyboard/r": "E",
+        "keyboard/dpad_up": "Up",
+        "keyboard/dpad_down": "Down",
+        "keyboard/dpad_left": "Left",
+        "keyboard/dpad_right": "Right",
+        "keyboard/stick_up": "Up",
+        "keyboard/stick_down": "Down",
+        "keyboard/stick_left": "Left",
+        "keyboard/stick_right": "Right"
+      },
+      "icon": "keyboard"
+    },
+    {
+      "id": "gamepad",
+      "label": "Gamepad",
+      "help": "Up to two inputs per control. Names are Xbox positions: A south, B east, X west, Y north. To bind a stick direction, move the stick.",
+      "tab": "Controls",
+      "group": "Game controls",
+      "l10n": {
+        "fr": {
+          "label": "Manette",
+          "help": "Jusqu'à deux entrées par commande. Les noms sont les positions Xbox : A au sud, B à l'est, X à l'ouest, Y au nord. Pour assigner une direction d'un stick, bougez-le.",
+          "group": "Commandes du jeu",
+          "actions": [
+            "A",
+            "B",
+            "X",
+            "Y",
+            "Start",
+            "Z",
+            "L",
+            "R",
+            "Croix haut",
+            "Croix bas",
+            "Croix gauche",
+            "Croix droite",
+            "Stick haut",
+            "Stick bas",
+            "Stick gauche",
+            "Stick droite",
+            "Stick C haut",
+            "Stick C bas",
+            "Stick C gauche",
+            "Stick C droite"
+          ]
+        }
+      },
+      "in": "input",
+      "bindings": {
+        "separator": "|",
+        "max": 2,
+        "actions": [
+          {
+            "label": "A",
+            "key": "gamepad/a",
+            "pad": true
+          },
+          {
+            "label": "B",
+            "key": "gamepad/b",
+            "pad": true
+          },
+          {
+            "label": "X",
+            "key": "gamepad/x",
+            "pad": true
+          },
+          {
+            "label": "Y",
+            "key": "gamepad/y",
+            "pad": true
+          },
+          {
+            "label": "Start",
+            "key": "gamepad/start",
+            "pad": true
+          },
+          {
+            "label": "Z",
+            "key": "gamepad/z",
+            "pad": true
+          },
+          {
+            "label": "L",
+            "key": "gamepad/l",
+            "pad": true
+          },
+          {
+            "label": "R",
+            "key": "gamepad/r",
+            "pad": true
+          },
+          {
+            "label": "D-pad up",
+            "key": "gamepad/dpad_up",
+            "pad": true
+          },
+          {
+            "label": "D-pad down",
+            "key": "gamepad/dpad_down",
+            "pad": true
+          },
+          {
+            "label": "D-pad left",
+            "key": "gamepad/dpad_left",
+            "pad": true
+          },
+          {
+            "label": "D-pad right",
+            "key": "gamepad/dpad_right",
+            "pad": true
+          },
+          {
+            "label": "Control stick up",
+            "key": "gamepad/stick_up",
+            "pad": true
+          },
+          {
+            "label": "Control stick down",
+            "key": "gamepad/stick_down",
+            "pad": true
+          },
+          {
+            "label": "Control stick left",
+            "key": "gamepad/stick_left",
+            "pad": true
+          },
+          {
+            "label": "Control stick right",
+            "key": "gamepad/stick_right",
+            "pad": true
+          },
+          {
+            "label": "C-stick up",
+            "key": "gamepad/cstick_up",
+            "pad": true
+          },
+          {
+            "label": "C-stick down",
+            "key": "gamepad/cstick_down",
+            "pad": true
+          },
+          {
+            "label": "C-stick left",
+            "key": "gamepad/cstick_left",
+            "pad": true
+          },
+          {
+            "label": "C-stick right",
+            "key": "gamepad/cstick_right",
+            "pad": true
+          }
+        ]
+      },
+      "defaults": {
+        "gamepad/a": "A",
+        "gamepad/b": "X",
+        "gamepad/x": "B",
+        "gamepad/y": "Y",
+        "gamepad/start": "Start",
+        "gamepad/z": "RB",
+        "gamepad/l": "LT|LB",
+        "gamepad/r": "RT",
+        "gamepad/dpad_up": "D-pad Up",
+        "gamepad/dpad_down": "D-pad Down",
+        "gamepad/dpad_left": "D-pad Left",
+        "gamepad/dpad_right": "D-pad Right",
+        "gamepad/stick_up": "Left Stick Up",
+        "gamepad/stick_down": "Left Stick Down",
+        "gamepad/stick_left": "Left Stick Left",
+        "gamepad/stick_right": "Left Stick Right",
+        "gamepad/cstick_up": "Right Stick Up",
+        "gamepad/cstick_down": "Right Stick Down",
+        "gamepad/cstick_left": "Right Stick Left",
+        "gamepad/cstick_right": "Right Stick Right"
+      },
+      "icon": "gamepad"
+    },
+    {
+      "id": "gfx_internal_scale",
+      "label": "Internal resolution",
+      "help": "The game is drawn at 2x to 4x its own size: a sharper picture and finer edges, for a heavier load on the graphics card. Applies at the next frame.",
+      "tab": "Graphics",
+      "group": "Quality",
+      "control": "dropdown",
+      "choices": [
+        {
+          "label": "Native (1x)",
+          "set": {
+            "graphics/internal_scale": "1"
+          }
+        },
+        {
+          "label": "2x",
+          "set": {
+            "graphics/internal_scale": "2"
+          }
+        },
+        {
+          "label": "3x",
+          "set": {
+            "graphics/internal_scale": "3"
+          }
+        },
+        {
+          "label": "4x",
+          "set": {
+            "graphics/internal_scale": "4"
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/internal_scale": "1"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Résolution interne",
+          "help": "Le jeu est dessiné de 2 à 4 fois sa taille d'origine : image plus nette, bords plus fins, carte graphique plus sollicitée. Appliqué à l'image suivante.",
+          "group": "Qualité d'image",
+          "choices": [
+            "Native (1x)",
+            "2x",
+            "3x",
+            "4x"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gfx_texture_filter",
+      "label": "Texture filtering",
+      "help": "Game: each texture as the game asks. Linear smooths them all; Nearest shows the pixels.",
+      "tab": "Graphics",
+      "group": "Quality",
+      "control": "dropdown",
+      "choices": [
+        {
+          "label": "Game",
+          "set": {
+            "graphics/texture_filter": "\"game\""
+          }
+        },
+        {
+          "label": "Linear",
+          "set": {
+            "graphics/texture_filter": "\"linear\""
+          }
+        },
+        {
+          "label": "Nearest",
+          "set": {
+            "graphics/texture_filter": "\"nearest\""
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/texture_filter": "\"game\""
+      },
+      "l10n": {
+        "fr": {
+          "label": "Filtrage des textures",
+          "help": "Jeu : chaque texture comme le jeu le demande. Linéaire les lisse toutes ; Pixels montre les pixels.",
+          "group": "Qualité d'image",
+          "choices": [
+            "Jeu",
+            "Linéaire",
+            "Pixels"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gfx_anisotropy",
+      "label": "Anisotropic filtering",
+      "help": "Keeps textures sharp at a slant (floors, walls). Needs the graphics card to offer it; costs little.",
+      "tab": "Graphics",
+      "group": "Quality",
+      "control": "dropdown",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "graphics/anisotropy": "1"
+          }
+        },
+        {
+          "label": "x2",
+          "set": {
+            "graphics/anisotropy": "2"
+          }
+        },
+        {
+          "label": "x4",
+          "set": {
+            "graphics/anisotropy": "4"
+          }
+        },
+        {
+          "label": "x8",
+          "set": {
+            "graphics/anisotropy": "8"
+          }
+        },
+        {
+          "label": "x16",
+          "set": {
+            "graphics/anisotropy": "16"
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/anisotropy": "1"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Filtrage anisotrope",
+          "help": "Garde les textures nettes en biais (sols, murs). La carte graphique doit le proposer ; coût faible.",
+          "group": "Qualité d'image",
+          "choices": [
+            "Désactivé",
+            "x2",
+            "x4",
+            "x8",
+            "x16"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gfx_scaling",
+      "label": "Filter",
+      "help": "How the finished picture is stretched to the window. Pixels keeps hard pixel edges; Sharp bilinear keeps them crisp without uneven pixels; Bicubic is smooth with firmer edges.",
+      "tab": "Graphics",
+      "group": "Display",
+      "control": "dropdown",
+      "choices": [
+        {
+          "label": "Smooth",
+          "set": {
+            "graphics/scaling": "\"smooth\""
+          }
+        },
+        {
+          "label": "Pixels",
+          "set": {
+            "graphics/scaling": "\"sharp\""
+          }
+        },
+        {
+          "label": "Sharp bilinear",
+          "set": {
+            "graphics/scaling": "\"sharp_bilinear\""
+          }
+        },
+        {
+          "label": "Bicubic",
+          "set": {
+            "graphics/scaling": "\"bicubic\""
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/scaling": "\"smooth\""
+      },
+      "l10n": {
+        "fr": {
+          "label": "Filtre",
+          "help": "Comment l'image finie est étirée à la fenêtre. Pixels garde des bords francs ; Bilinéaire net les garde nets sans pixels inégaux ; Bicubique est lisse avec des bords plus fermes.",
+          "group": "Affichage",
+          "choices": [
+            "Lissée",
+            "Pixels nets",
+            "Bilinéaire net",
+            "Bicubique"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gfx_integer",
+      "label": "Whole-number size",
+      "help": "Draw the picture at an exact multiple of its size (black borders around it) so no pixel is uneven.",
+      "tab": "Graphics",
+      "group": "Display",
+      "control": "toggle",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "graphics/integer_scale": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "graphics/integer_scale": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/integer_scale": "false"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Taille entière",
+          "help": "Dessine l'image à un multiple exact de sa taille (bords noirs autour) : aucun pixel inégal.",
+          "group": "Affichage",
+          "choices": [
+            "Désactivé",
+            "Activé"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gfx_aa",
+      "label": "Anti-aliasing",
+      "help": "Smooths jagged edges on the finished picture (FXAA). Light on the graphics card; slightly softens the picture.",
+      "tab": "Graphics",
+      "group": "Quality",
+      "control": "dropdown",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "graphics/anti_aliasing": "\"off\""
+          }
+        },
+        {
+          "label": "FXAA",
+          "set": {
+            "graphics/anti_aliasing": "\"fxaa\""
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/anti_aliasing": "\"off\""
+      },
+      "l10n": {
+        "fr": {
+          "label": "Anticrénelage",
+          "help": "Adoucit les bords en escalier sur l'image finie (FXAA). Léger pour la carte graphique ; adoucit un peu l'image.",
+          "group": "Qualité d'image",
+          "choices": [
+            "Désactivé",
+            "FXAA"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gfx_sharpen",
+      "label": "Sharpening",
+      "help": "Brings back fine detail after scaling or anti-aliasing (contrast-adaptive).",
+      "tab": "Graphics",
+      "group": "Quality",
+      "control": "dropdown",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "graphics/sharpen": "0"
+          }
+        },
+        {
+          "label": "Light",
+          "set": {
+            "graphics/sharpen": "0.35"
+          }
+        },
+        {
+          "label": "Medium",
+          "set": {
+            "graphics/sharpen": "0.65"
+          }
+        },
+        {
+          "label": "Strong",
+          "set": {
+            "graphics/sharpen": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/sharpen": "0"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Netteté",
+          "help": "Redonne du détail fin après la mise à l'échelle ou l'anticrénelage (adaptative au contraste).",
+          "group": "Qualité d'image",
+          "choices": [
+            "Désactivée",
+            "Légère",
+            "Moyenne",
+            "Forte"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gfx_depth_blur",
+      "label": "Remove depth blur",
+      "help": "On field maps the game blurs the scenery behind the characters; on, everything is drawn sharp. The world map is not affected.",
+      "tab": "Graphics",
+      "group": "Quality",
+      "control": "toggle",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "graphics/remove_depth_blur": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "graphics/remove_depth_blur": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/remove_depth_blur": "false"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Supprimer le flou de profondeur",
+          "help": "Sur les cartes de terrain, le jeu rend flou le décor derrière les personnages ; activé, tout est dessiné net. La carte du monde n'est pas touchée.",
+          "group": "Qualité d'image",
+          "choices": [
+            "Désactivé",
+            "Activé"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gfx_movie_deinterlace",
+      "label": "Deinterlace movies",
+      "help": "The game's movies come from an interlaced source: the moving edges show as a zigzag. On rebuilds those lines; still parts are not touched.",
+      "tab": "Graphics",
+      "group": "Movies",
+      "control": "toggle",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "graphics/movie_deinterlace": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "graphics/movie_deinterlace": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/movie_deinterlace": "true"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Désentrelacer les vidéos",
+          "help": "Les vidéos du jeu viennent d'une source entrelacée : les bords en mouvement font un zigzag. Activé reconstruit ces lignes ; les parties fixes ne sont pas touchées.",
+          "group": "Vidéos",
+          "choices": [
+            "Désactivé",
+            "Activé"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gfx_movie_upscale",
+      "label": "Upscale movies (x2)",
+      "help": "Enlarges each movie picture to twice its size with a sharper filter than the usual smoothing. Costs some processor time while a movie plays.",
+      "tab": "Graphics",
+      "group": "Movies",
+      "control": "toggle",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "graphics/movie_upscale": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "graphics/movie_upscale": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/movie_upscale": "false"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Agrandir les vidéos (x2)",
+          "help": "Agrandit chaque image de vidéo à deux fois sa taille avec un filtre plus net que le lissage habituel. Demande un peu de processeur pendant une vidéo.",
+          "group": "Vidéos",
+          "choices": [
+            "Désactivé",
+            "Activé"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gfx_interpolation",
+      "label": "Frame interpolation",
+      "help": "Fills the screen's refresh rate with pictures made from two frames of the game, for a smoother motion. Pick the rate of this screen (the game itself runs at 60). Adds one frame of delay and uses the graphics card. With V-Sync on, it cannot go above the screen's current rate; it is off while fast-forwarding.",
+      "tab": "Graphics",
+      "group": "Display",
+      "text": {
+        "key": "graphics/refresh_target"
+      },
+      "dynamic": {
+        "list": "display.refresh_rates",
+        "key": "graphics/refresh_target",
+        "empty_label": "Off"
+      },
+      "defaults": {
+        "graphics/refresh_target": "\"\""
+      },
+      "l10n": {
+        "fr": {
+          "label": "Interpolation d'images",
+          "help": "Remplit la fréquence de l'écran avec des images faites à partir de deux images du jeu, pour un mouvement plus fluide. Choisis la fréquence de cet écran (le jeu tourne à 60). Ajoute une image de délai et sollicite la carte graphique. Avec la V-Sync, ne dépasse pas la fréquence actuelle de l'écran ; désactivée pendant l'avance rapide.",
+          "group": "Affichage",
+          "empty_label": "Désactivée"
+        }
+      }
+    },
+    {
+      "id": "speed_fast",
+      "label": "Fast-forward",
+      "help": "Hold the fast-forward key or button. Sound is set below.",
+      "tab": "Display",
+      "page": "speed",
+      "group": "Fast-forward and slow motion",
+      "control": "dropdown",
+      "choices": [
+        {
+          "label": "x2",
+          "set": {
+            "speed/fast": "2"
+          }
+        },
+        {
+          "label": "x3",
+          "set": {
+            "speed/fast": "3"
+          }
+        },
+        {
+          "label": "x4",
+          "set": {
+            "speed/fast": "4"
+          }
+        },
+        {
+          "label": "x8",
+          "set": {
+            "speed/fast": "8"
+          }
+        }
+      ],
+      "defaults": {
+        "speed/fast": "2"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Avance rapide",
+          "help": "Maintenir la touche ou le bouton d'avance rapide. Le son se règle plus bas.",
+          "group": "Avance rapide et ralenti"
+        }
+      }
+    },
+    {
+      "id": "speed_slow",
+      "label": "Slow motion",
+      "help": "Hold the slow-motion key or button.",
+      "tab": "Display",
+      "page": "speed",
+      "group": "Fast-forward and slow motion",
+      "control": "dropdown",
+      "choices": [
+        {
+          "label": "x0.5",
+          "set": {
+            "speed/slow": "0.5"
+          }
+        },
+        {
+          "label": "x0.25",
+          "set": {
+            "speed/slow": "0.25"
+          }
+        },
+        {
+          "label": "x0.1",
+          "set": {
+            "speed/slow": "0.1"
+          }
+        }
+      ],
+      "defaults": {
+        "speed/slow": "0.5"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Ralenti",
+          "help": "Maintenir la touche ou le bouton de ralenti.",
+          "group": "Avance rapide et ralenti",
+          "choices": [
+            "x0,5",
+            "x0,25",
+            "x0,1"
+          ]
+        }
+      }
+    },
+    {
+      "id": "speed_audio",
+      "label": "Sound at other speeds",
+      "help": "Off mutes the game while it runs faster or slower.",
+      "tab": "Display",
+      "page": "speed",
+      "group": "Fast-forward and slow motion",
+      "control": "toggle",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "speed/audio": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "speed/audio": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "speed/audio": "true"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Son aux autres vitesses",
+          "help": "Désactivé : le jeu est muet en avance rapide et en ralenti.",
+          "group": "Avance rapide et ralenti",
+          "choices": [
+            "Désactivé",
+            "Activé"
+          ]
+        }
+      }
+    },
+    {
+      "id": "shortcuts_keys",
+      "label": "Keyboard",
+      "help": "Fast-forward and slow motion are held, not toggled. F8, F9 and F10 are reserved. Esc cancels a capture.",
+      "tab": "Controls",
+      "group": "Shortcuts",
+      "icon": "keyboard",
+      "bindings": {
+        "separator": "|",
+        "max": 2,
+        "names": {
+          "Caps Lock": "CapsLock",
+          "Page Up": "PageUp",
+          "Page Down": "PageDown"
+        },
+        "actions": [
+          {
+            "label": "Fast-forward",
+            "key": "speed/fast_key"
+          },
+          {
+            "label": "Slow motion",
+            "key": "speed/slow_key"
+          },
+          {
+            "label": "Screenshot",
+            "key": "capture/screenshot_key"
+          },
+          {
+            "label": "Video recording (start / stop)",
+            "key": "capture/video_key"
+          },
+          {
+            "label": "Open the menu",
+            "key": "overlay/key"
+          }
+        ]
+      },
+      "defaults": {
+        "speed/fast_key": "Tab",
+        "speed/slow_key": "Caps Lock",
+        "capture/screenshot_key": "F12",
+        "capture/video_key": "F11",
+        "overlay/key": "F1"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Clavier",
+          "help": "L'avance rapide et le ralenti sont maintenus, pas basculés. F8, F9 et F10 sont réservées. Échap annule une capture.",
+          "group": "Raccourcis",
+          "actions": [
+            "Avance rapide",
+            "Ralenti",
+            "Capture d'écran",
+            "Enregistrement vidéo (démarrer / arrêter)",
+            "Ouvrir le menu"
+          ]
+        }
+      }
+    },
+    {
+      "id": "shortcuts_pad",
+      "label": "Gamepad",
+      "help": "Fast-forward and slow motion are held, not toggled. Names are Xbox positions. Back + Start always opens the menu too.",
+      "tab": "Controls",
+      "group": "Shortcuts",
+      "icon": "gamepad",
+      "bindings": {
+        "separator": "|",
+        "max": 2,
+        "names": {},
+        "actions": [
+          {
+            "label": "Fast-forward",
+            "key": "speed/fast_pad",
+            "pad": true
+          },
+          {
+            "label": "Slow motion",
+            "key": "speed/slow_pad",
+            "pad": true
+          },
+          {
+            "label": "Open the menu",
+            "key": "overlay/pad",
+            "pad": true
+          }
+        ]
+      },
+      "defaults": {
+        "speed/fast_pad": "R3",
+        "speed/slow_pad": "L3",
+        "overlay/pad": "Guide"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Manette",
+          "help": "L'avance rapide et le ralenti sont maintenus, pas basculés. Les noms sont les positions Xbox. Retour + Start ouvre toujours le menu aussi.",
+          "group": "Raccourcis",
+          "actions": [
+            "Avance rapide",
+            "Ralenti",
+            "Ouvrir le menu"
+          ]
+        }
+      }
+    },
+    {
+      "id": "capture_quality",
+      "label": "Video quality",
+      "help": "Smaller files, or a better picture. The sound is not recorded.",
+      "tab": "Display",
+      "page": "capture",
+      "group": "Video",
+      "control": "segmented",
+      "choices": [
+        {
+          "label": "Smaller",
+          "set": {
+            "capture/video_crf": "28"
+          }
+        },
+        {
+          "label": "Balanced",
+          "set": {
+            "capture/video_crf": "23"
+          }
+        },
+        {
+          "label": "Better",
+          "set": {
+            "capture/video_crf": "18"
+          }
+        }
+      ],
+      "defaults": {
+        "capture/video_crf": "23"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Qualité vidéo",
+          "help": "Fichiers plus petits, ou meilleure image. Le son n'est pas enregistré.",
+          "group": "Vidéo",
+          "choices": [
+            "Léger",
+            "Équilibrée",
+            "Meilleure"
+          ]
+        }
+      }
+    },
+    {
+      "id": "card_copies",
+      "label": "Copies kept",
+      "help": "A copy of the card is made at every start. 0 = off.",
+      "tab": "Saves",
+      "page": "memory-card",
+      "group": "Card backups",
+      "control": "dropdown",
+      "choices": [
+        {
+          "label": "0",
+          "set": {
+            "memory_card/copies": "0"
+          }
+        },
+        {
+          "label": "3",
+          "set": {
+            "memory_card/copies": "3"
+          }
+        },
+        {
+          "label": "5",
+          "set": {
+            "memory_card/copies": "5"
+          }
+        },
+        {
+          "label": "10",
+          "set": {
+            "memory_card/copies": "10"
+          }
+        },
+        {
+          "label": "20",
+          "set": {
+            "memory_card/copies": "20"
+          }
+        }
+      ],
+      "defaults": {
+        "memory_card/copies": "5"
+      },
+      "l10n": {
+        "fr": {
+          "label": "Copies conservées",
+          "help": "Une copie de la carte est faite à chaque démarrage. 0 = désactivé.",
+          "group": "Sauvegardes de la carte"
+        }
+      }
+    },
+    {
+      "id": "language",
+      "label": "Language",
+      "tab": "Game",
+      "choices": [
+        {
+          "label": "Japanese",
+          "set": {
+            "game/language": "\"ja\""
+          }
+        },
+        {
+          "label": "English",
+          "set": {
+            "game/language": "\"en\""
+          }
+        }
+      ],
+      "defaults": {
+        "game/language": "\"en\""
+      }
+    }
+  ]
+}

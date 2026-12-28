@@ -31,6 +31,12 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME sync_manifest_detects_a_stale_manifest
         COMMAND ${_sync} ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/unsynced.json ${_fragments} --check)
     set_tests_properties(sync_manifest_detects_a_stale_manifest PROPERTIES WILL_FAIL TRUE)
+    # --keep: a game's own `fullscreen` entry survives the merge; without the flag the fragment's replaces it.
+    add_test(NAME sync_manifest_keeps_a_games_own_entry
+        COMMAND ${_sync} ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/kept.json ${_fragments} --keep fullscreen --check)
+    add_test(NAME sync_manifest_replaces_without_keep
+        COMMAND ${_sync} ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/kept.json ${_fragments} --check)
+    set_tests_properties(sync_manifest_replaces_without_keep PROPERTIES WILL_FAIL TRUE)
     # Merging into a copy gives exactly the synced fixture (the tool writes, then --check agrees).
     add_test(NAME sync_manifest_writes_what_check_accepts
         COMMAND ${CMAKE_COMMAND}

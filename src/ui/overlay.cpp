@@ -41,11 +41,12 @@
 #include <vector>
 
 #include "imgui.h"
-#include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl3.h"
 #include "imgui_internal.h"  // the key ownership calls
 #include "strings.h"
 #include "theme.h"
+
+#include "backend.h"
 
 namespace torecomp::overlay {
 namespace {
@@ -2165,20 +2166,21 @@ void find_help_files(const Manifest& m, const Paths& paths) {
 
 }  // namespace
 
-struct Overlay::Impl {};
+struct Overlay::Impl {
+    std::unique_ptr<detail::Backend> backend;
+};
 
 Overlay::Overlay() : impl_(std::make_unique<Impl>()) {}
 
 Overlay::~Overlay() {
-    if (!g.inited) return;
+    if (!g.inited || !impl_->backend) return;
     set_visible_impl(false);
-    ImGui_ImplOpenGL3_Shutdown();
-    ImGui_ImplSDL3_Shutdown();
+    impl_->backend->shutdown();
     ImGui::DestroyContext();
     g = State();
 }
 
-std::unique_ptr<Overlay> Overlay::create(SDL_Window* window, const Options& options, std::string& error) {
+std::unique_ptr<Overlay> Overlay::create_with(SDL_Window* window, const Options& options, std::unique_ptr<detail::Backend> backend, std::string& error) {
     if (g.inited) {
         error = "an overlay already exists in this process";
         return nullptr;
@@ -2213,23 +2215,17 @@ std::unique_ptr<Overlay> Overlay::create(SDL_Window* window, const Options& opti
     io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
     io.ConfigNavCursorVisibleAuto = false;
     io.ConfigNavCursorVisibleAlways = false;
-    if (!ImGui_ImplSDL3_InitForOpenGL(window, SDL_GL_GetCurrentContext())) {
-        error = "ImGui's SDL3 backend did not start";
+    if (!backend->init(window, error)) {
         ImGui::DestroyContext();
         g = State();
         return nullptr;
     }
     ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_AutoAll);
-    if (!ImGui_ImplOpenGL3_Init("#version 330 core")) {
-        error = "ImGui's OpenGL 3 backend did not start (is an OpenGL 3.3 context current?)";
-        ImGui_ImplSDL3_Shutdown();
-        ImGui::DestroyContext();
-        g = State();
-        return nullptr;
-    }
     g.inited = true;
     refresh_cache();
-    return std::unique_ptr<Overlay>(new Overlay());
+    std::unique_ptr<Overlay> overlay(new Overlay());
+    overlay->impl_->backend = std::move(backend);
+    return overlay;
 }
 
 bool Overlay::visible() const { return g.inited && g.visible; }
@@ -2297,7 +2293,7 @@ bool Overlay::process_event(const SDL_Event& e) {
     return is_input_event(t);
 }
 
-void Overlay::draw(int window_w, int window_h, double game_fps) {
+void Overlay::draw_frame(int window_w, int window_h, double game_fps, const void* frame) {
     if (!g.inited) return;
     // The Guide button (or a combination): polled here, so it works with the overlay closed too.
     if (g.host && g.host->take_toggle_request()) set_visible_impl(!g.visible);
@@ -2335,7 +2331,7 @@ void Overlay::draw(int window_w, int window_h, double game_fps) {
     io.ConfigFlags = pad_nav ? (io.ConfigFlags | ImGuiConfigFlags_NavEnableGamepad) : (io.ConfigFlags & ~ImGuiConfigFlags_NavEnableGamepad);
     io.ConfigFlags = g.visible ? (io.ConfigFlags & ~ImGuiConfigFlags_NoMouseCursorChange) : (io.ConfigFlags | ImGuiConfigFlags_NoMouseCursorChange);
 
-    ImGui_ImplOpenGL3_NewFrame();
+    impl_->backend->new_frame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
     g.frame_times[g.frames % g.frame_times.size()] = io.DeltaTime;
@@ -2344,7 +2340,7 @@ void Overlay::draw(int window_w, int window_h, double game_fps) {
     if (g.stats_mode != 0) draw_stats(game_fps);
     if (!g.visible && toast_active()) draw_toast();
     ImGui::Render();
-    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+    impl_->backend->render(ImGui::GetDrawData(), frame);
 }
 
 }  // namespace torecomp::overlay
