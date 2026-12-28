@@ -72,7 +72,16 @@ namespace torecomp::overlay::str {
     X(stats_render, "Render", "Rendu")                                                                                      \
     X(stats_low1, "1% low", "1 % bas")                                                                                      \
     X(stats_low01, "0.1% low", "0,1 % bas")                                                                                 \
-    X(stats_longest, "Longest", "Plus long")
+    X(stats_longest, "Longest", "Plus long")                                                                                \
+    X(states_section, "Save states", "États de sauvegarde")                                                                 \
+    X(save_state, "Save state", "Sauvegarder l'état")                                                                       \
+    X(load_state, "Load state", "Charger l'état")                                                                           \
+    X(save_state_help, "Slot %d: %s. Does not touch the game's own save.", "Emplacement %d : %s. Ne touche pas la sauvegarde du jeu.") \
+    X(load_state_help, "Slot %d: %s.", "Emplacement %d : %s.")                                                              \
+    X(slot_empty, "empty", "vide")                                                                                          \
+    X(do_save, "Save", "Sauvegarder")                                                                                       \
+    X(do_load, "Load", "Charger")                                                                                           \
+    X(state_failed, "The state action failed.", "L'action sur l'état a échoué.")
 
 enum class Id {
 #define X(name, en, fr) name,

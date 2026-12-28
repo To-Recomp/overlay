@@ -72,6 +72,13 @@ public:
     void draw(const VulkanFrame& frame, double game_fps);
 
     bool visible() const;
+    // Tells the player something (the outcome of a save state done by its hotkey, a refusal...): in the menu's notice
+    // line (error colour when `error`) while the menu is open, else as a toast over the game for about 2.5 seconds, drawn
+    // by draw(). Same thread as draw().
+    void notify(const std::string& message, bool error = false);
+    // True while the menu is open and [emulation] pause_in_menu is on (absent = on): what Host::set_paused was last told.
+    // A host that polls instead of waiting for the callback reads this once a frame.
+    bool paused() const;
     void set_visible(bool visible);
     bool quit_requested() const;
     void set_palette(const Palette& palette);

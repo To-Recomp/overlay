@@ -21,6 +21,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <chrono>
 #include <array>
 #include <cctype>
 #include <cmath>
@@ -168,6 +169,16 @@ struct State {
     int goto_page = -1;
     int last_page = -1;
     std::string error;
+    std::string notice;   // the outcome of a state action that went well, shown like an error but not in its colour
+    std::string toast;    // Overlay::notify while the menu is closed: drawn over the game until `toast_until`
+    bool toast_error = false;
+    double toast_until = 0.0;  // seconds on the steady clock
+    bool paused = false;  // open with pause_in_menu on: what the host was last told through Host::set_paused
+    struct StateCache {
+        int slot = 0;
+        StateSlot info;
+        double at = -1e9;
+    } states;
     Capture cap;
 
     std::map<std::string, std::vector<std::string>> lists;  // Host::list results, refreshed every kListRefresh seconds
@@ -303,11 +314,26 @@ void refresh_cache() {
     g.user_scale = v >= 0.5 && v <= 3.0 ? static_cast<float>(v) : 1.0f;
 }
 
+// The menu is open and the player did not turn `emulation/pause_in_menu` off (absent: on): the host freezes the game.
+void update_paused() {
+    bool want = false;
+    if (g.visible) {
+        const std::optional<std::string> v = g.instance->raw("main", "emulation/pause_in_menu");
+        want = !v || unquote(*v) != "false";
+    }
+    if (want == g.paused) return;
+    g.paused = want;
+    if (g.host && g.host->supports(capability::pause)) g.host->set_paused(want);
+}
+
 // A write went through (or not): the program re-reads its files, or the player sees why not.
+void update_paused();
+
 void written(const Setting& s, bool ok, const std::string& error) {
     if (ok) {
         g.error.clear();
         if (g.host) g.host->changed(s);
+        update_paused();
     } else {
         g.error = error.empty() ? tr(Id::save_failed) : error;
     }
@@ -739,7 +765,16 @@ void draw_merged_bindings(const std::vector<int>& members, bool on) {
         for (const BindingAction& a : setting(idx).bindings.actions)
             if (std::find(labels.begin(), labels.end(), a.label) == labels.end()) labels.push_back(a.label);
     const float button_w = 150.0f * u, gap = th::tok::space_sm * u;  // fixed widths: a device's column is the same on every row
-    const int columns = static_cast<int>(members.size());
+    // One column a device: settings with the same icon (the speed controls and the state controls, both for the keyboard) share it.
+    std::vector<std::string> icons;
+    std::vector<int> member_column;
+    for (const int idx : members) {
+        const std::string& icon = setting(idx).icon;
+        auto it = std::find(icons.begin(), icons.end(), icon);
+        if (it == icons.end()) it = icons.insert(icons.end(), icon);
+        member_column.push_back(static_cast<int>(it - icons.begin()));
+    }
+    const int columns = static_cast<int>(icons.size());
     const auto column_right = [&](float x1, int column) { return x1 - float(columns - 1 - column) * (button_w + gap); };
     // The pictogram of each device once, at the head of its column.
     {
@@ -749,7 +784,7 @@ void draw_merged_bindings(const std::vector<int>& members, bool on) {
         head.top = g_card.y;
         head.h = 44.0f * u;
         for (int c = 0; c < columns; ++c)
-            th::icon(dl(), setting(members[static_cast<size_t>(c)]).icon == "keyboard" ? th::Icon::Keyboard : th::Icon::Gamepad,
+            th::icon(dl(), icons[static_cast<size_t>(c)] == "keyboard" ? th::Icon::Keyboard : th::Icon::Gamepad,
                      ImVec2(column_right(head.x1, c) - button_w * 0.5f, head.top + head.h * 0.5f + 2.0f * u), 24.0f * u, th::u32(th::palette().accent));
         g_row = RowState{};
         row_end(head);
@@ -780,7 +815,7 @@ void draw_merged_bindings(const std::vector<int>& members, bool on) {
             if (wait) waiting_text = pad ? tr(Id::press_pad) : tr(Id::press_key);
             std::string text = wait ? tr(Id::press_pad_short) : names.empty() ? "-" : bound_text(names, pad);
             text = th::fit(th::semibold(), th::tok::font_control * u * 0.9f, text.c_str(), button_w - 20.0f * u);
-            devices.push_back(Device{idx, a, pad, !names.empty(), std::move(text), static_cast<int>(mi)});
+            devices.push_back(Device{idx, a, pad, !names.empty(), std::move(text), member_column[mi]});
         }
         const float total = float(columns) * (button_w + gap) - gap;
         const std::string help = waiting_here ? waiting_text + "  " + tr(Id::press_hint) : std::string();
@@ -1215,6 +1250,54 @@ void draw_host_sections(const std::string& page, bool first) {
     }
 }
 
+// The save-state rows the overlay owns: shown on the quick-saves page when the host supports `capability::states`.
+int state_slot() {
+    const std::optional<std::string> v = g.instance->raw("main", "emulation/state_slot");
+    const int slot = v ? std::atoi(unquote(*v).c_str()) : 1;
+    return std::clamp(slot, 1, 4);
+}
+
+void state_action(bool save, int slot) {
+    if (!g.host) return;
+    const StateResult r = save ? g.host->save_state(slot, str::language()) : g.host->load_state(slot, str::language());
+    g.error.clear();
+    g.notice.clear();
+    (r.ok ? g.notice : g.error) = !r.message.empty() ? r.message : r.ok ? std::string() : std::string(tr(Id::state_failed));
+    g.states.at = -1e9;  // the slot's date changed
+}
+
+void draw_state_actions() {
+    if (!g.host || !g.host->supports(capability::states)) return;
+    const int slot = state_slot();
+    const double now = ImGui::GetTime();
+    if (g.states.slot != slot || now - g.states.at > kHostRefresh) {
+        g.states.info = g.host->state_info(slot, str::language());
+        g.states.slot = slot;
+        g.states.at = now;
+    }
+    const StateSlot& info = g.states.info;
+    const std::string status = info.used ? info.when : std::string(tr(Id::slot_empty));
+    char save_help[256], load_help[256];
+    std::snprintf(save_help, sizeof(save_help), tr(Id::save_state_help), slot, status.c_str());
+    std::snprintf(load_help, sizeof(load_help), tr(Id::load_state_help), slot, status.c_str());
+    const float u = g.u;
+    section_begin(tr(Id::states_section));
+    for (const bool save : {true, false}) {
+        const char* label = tr(save ? Id::do_save : Id::do_load);
+        const bool on = save || info.used;
+        const std::string key = save ? "state:save" : "state:load";
+        const bool overwrite = save && info.used;  // the second click confirms an overwrite
+        const bool is_armed = overwrite && armed(key);
+        const std::string shown = is_armed ? std::string(tr(Id::click_again)) : std::string(label);
+        RowFrame r = row_begin(tr(save ? Id::save_state : Id::load_state), save ? save_help : load_help, on, th::button_width(shown.c_str(), u));
+        const bool act = row_focused() && take_activate();
+        const bool clicked = ctl_button(r, key.c_str(), shown.c_str(), r.x1, is_armed ? th::ButtonStyle::Danger : th::ButtonStyle::Secondary, r.focus, on);
+        if ((clicked || act) && on && (!overwrite || confirm_click(key))) state_action(save, slot);
+        row_end(r);
+    }
+    section_end();
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Pages
 // ---------------------------------------------------------------------------------------------------------------
@@ -1381,6 +1464,7 @@ void draw_page(int index) {
     const std::string id = page.def->id;
     if (id == "help") help_keys();
     draw_host_sections(id, true);
+    if (id == "quick-saves") draw_state_actions();
     page_settings(page);
     draw_host_sections(id, false);
     if (id == "help") help_files();
@@ -1449,6 +1533,7 @@ void close_menu() { g.menu.open = false; }
 void select_page(int index) {
     if (index < 0 || index >= static_cast<int>(g.pages.size()) || index == g.page) return;
     g.page = index;
+    g.notice.clear();
     close_menu();
     if (g.cap.active) cancel_capture();
     flush_pending();
@@ -1458,6 +1543,11 @@ void select_page(int index) {
 }
 
 void set_visible_impl(bool visible);
+
+// A setting is shown only when the host has every capability the manifest's `requires` lists.
+bool supported(const Setting& s) {
+    return std::all_of(s.needs.begin(), s.needs.end(), [](const std::string& c) { return g.host && g.host->supports(c); });
+}
 
 // The pages that exist: those with a setting of the manifest or a host that fills them, the Help page, Restart (when
 // the program can) and Quit.
@@ -1475,9 +1565,10 @@ void build_pages() {
         page.def = &def;
         for (size_t i = 0; i < m.settings.size(); ++i) {
             const Setting& s = m.settings[i];
-            if (s.config != "args" && page_of(s) == def.id) page.settings.push_back(static_cast<int>(i));
+            if (s.config != "args" && page_of(s) == def.id && supported(s)) page.settings.push_back(static_cast<int>(i));
         }
-        const bool hosted = std::find(from_host.begin(), from_host.end(), def.id) != from_host.end();
+        const bool hosted = std::find(from_host.begin(), from_host.end(), def.id) != from_host.end() ||
+                            (std::string(def.id) == "quick-saves" && g.host && g.host->supports(capability::states));
         if (!page.settings.empty() || hosted || std::string(def.id) == "help") g.pages.push_back(std::move(page));
     }
     if (g.host && g.host->can_restart()) {
@@ -1501,6 +1592,8 @@ void set_visible_impl(bool visible) {
     if (!g.inited || visible == g.visible) return;
     g.visible = visible;
     if (g.host) g.host->set_suspended(visible);
+    g.notice.clear();
+    update_paused();
     if (visible) {
         g.instance->reload();  // the launcher may have changed the files
         g.cursor_was_visible = SDL_CursorVisible();
@@ -1857,10 +1950,10 @@ void draw_panel() {
             const ImVec2 tmin(geo.scroll_max.x + 12.0f * u, geo.scroll_min.y), tmax(tmin.x + th::tok::scrollbar_w * u, geo.scroll_max.y);
             th::scrollbar(ImGui::GetForegroundDrawList(), tmin, tmax, g.scroll_y / total, visible / total, u);
         }
-        if (!g.error.empty()) {
+        if (!g.error.empty() || !g.notice.empty()) {
             const float eh = 40.0f * u;
             th::note(ImGui::GetForegroundDrawList(), ImVec2(geo.scroll_min.x, geo.scroll_max.y - eh - 8.0f * u), ImVec2(geo.scroll_max.x, geo.scroll_max.y - 8.0f * u),
-                     g.error.c_str(), true, u);
+                     (!g.error.empty() ? g.error : g.notice).c_str(), !g.error.empty(), u);
         }
     }
     ImGui::End();
@@ -1896,6 +1989,22 @@ void refresh_detailed_stats() {
 
 // The statistics over the game: the frame rate, and in the detailed view the frame time, the graph of the last frames, the lowest frame rates and the figures
 // the host gives (processor, graphics card, memory...).
+double steady_now() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+bool toast_active() { return !g.toast.empty() && steady_now() < g.toast_until; }
+
+// A short message over the game (a state saved by its key), bottom centre.
+void draw_toast() {
+    const float u = g.hud_u;
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    const float size = th::tok::font_control * u, pad = 14.0f * u;
+    const float w = std::min(th::text_width(th::regular(), size, g.toast.c_str()) + 2.0f * th::tok::space_lg * u + 12.0f * u, display.x * 0.9f), h = size + 2.0f * pad;
+    const ImVec2 min((display.x - w) * 0.5f, display.y - h - 28.0f * u);
+    th::note(ImGui::GetForegroundDrawList(), min, ImVec2(min.x + w, min.y + h), g.toast.c_str(), g.toast_error, u);
+}
+
 void draw_stats(double fps) {
     const float u = g.hud_u;
     ImDrawList* fg = ImGui::GetForegroundDrawList();
@@ -2123,6 +2232,21 @@ bool Overlay::visible() const { return g.inited && g.visible; }
 
 void Overlay::set_visible(bool visible) { set_visible_impl(visible); }
 
+void Overlay::notify(const std::string& message, bool error) {
+    if (!g.inited) return;
+    if (g.visible) {
+        g.error.clear();
+        g.notice.clear();
+        (error ? g.error : g.notice) = message;
+    } else {
+        g.toast = message;
+        g.toast_error = error;
+        g.toast_until = steady_now() + 2.5;
+    }
+}
+
+bool Overlay::paused() const { return g.inited && g.paused; }
+
 bool Overlay::quit_requested() const { return g.quit; }
 
 void Overlay::set_palette(const Palette& palette) { theme::set_palette(palette); }
@@ -2174,7 +2298,7 @@ void Overlay::draw_frame(int window_w, int window_h, double game_fps, const void
     // The Guide button (or a combination): polled here, so it works with the overlay closed too.
     if (g.host && g.host->take_toggle_request()) set_visible_impl(!g.visible);
     refresh_cache();
-    if (!g.visible && g.stats_mode == 0) return;
+    if (!g.visible && g.stats_mode == 0 && !toast_active()) return;
 
     // The panel keeps the design's proportions and follows the window's height (1x at 1080 px), never below kMinScale
     // unless the window is too small to hold it; the player's `overlay/scale` multiplies it.
@@ -2214,6 +2338,7 @@ void Overlay::draw_frame(int window_w, int window_h, double game_fps, const void
     ++g.frames;
     if (g.visible) draw_panel();
     if (g.stats_mode != 0) draw_stats(game_fps);
+    if (!g.visible && toast_active()) draw_toast();
     ImGui::Render();
     impl_->backend->render(ImGui::GetDrawData(), frame);
 }
