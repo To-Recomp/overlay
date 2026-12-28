@@ -9,10 +9,12 @@ ids come first, in the fragments' order, and are replaced; every other `config` 
 is kept after them, in its order. Nothing else in the manifest is touched; the file is written with 2-space indent,
 UTF-8, a final newline.
 
-    sync-manifest.py MANIFEST.json --fragment FRAGMENT.json [--fragment FRAGMENT.json]... [--check]
+    sync-manifest.py MANIFEST.json --fragment FRAGMENT.json [--fragment FRAGMENT.json]... [--keep ID]... [--check]
 
   --fragment F   a fragment: a JSON object with `config` and/or `settings` arrays (repeat for several; a later
                  fragment's entries come after an earlier one's)
+  --keep ID      the game's own entry of that id stands for the fragments' one, at its place (repeat for several): a game
+                 whose picture has fewer shapes, or other defaults
   --check        change nothing; exit 1 and say which manifest is out of date
 """
 import argparse
@@ -25,7 +27,7 @@ def load(path):
         return json.load(f)
 
 
-def merge(manifest, fragments):
+def merge(manifest, fragments, keep=()):
     """Returns `manifest` with the fragments' `config` and `settings` entries first and the game's own after them."""
     out = dict(manifest)
     for part in ("config", "settings"):
@@ -36,6 +38,8 @@ def merge(manifest, fragments):
         duplicates = sorted({i for i in ids if ids.count(i) > 1})
         if duplicates:
             sys.exit("the fragments declare %s %s more than once" % (part, ", ".join(duplicates)))
+        mine = {e.get("id"): e for e in manifest.get(part, []) if e.get("id") in keep}
+        canon = [mine.get(e["id"], e) for e in canon]
         known = set(ids)
         own = [e for e in manifest.get(part, []) if e.get("id") not in known]
         if canon or own or part in manifest:
@@ -50,6 +54,7 @@ def render(manifest):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--fragment", action="append", required=True, metavar="F")
+    ap.add_argument("--keep", action="append", default=[], metavar="ID")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("manifests", nargs="+", metavar="MANIFEST.json")
     args = ap.parse_args()
@@ -60,7 +65,7 @@ def main():
     for path in args.manifests:
         with open(path, encoding="utf-8", newline="") as f:
             current = f.read()
-        wanted = render(merge(json.loads(current), fragments))
+        wanted = render(merge(json.loads(current), fragments, set(args.keep)))
         if wanted == current:
             continue
         if args.check:

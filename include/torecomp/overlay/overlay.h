@@ -7,7 +7,9 @@
 // (Host::take_toggle_request); navigated like a console menu: Up / Down between rows, Left / Right change the value,
 // A / Enter act, B / Esc close, LB / RB or Page Up / Down switch pages.
 //
-// Called from the thread that owns the window's OpenGL context (the one that presents frames).
+// Two renderers, chosen at build time (TOREC_OVERLAY_OPENGL, TOREC_OVERLAY_VULKAN): OpenGL 3 (create(window, options) and
+// draw(w, h)) and Vulkan (include/torecomp/overlay/vulkan.h). All calls come from the thread that presents frames: the
+// one that owns the OpenGL context, or the one that submits to the Vulkan queue.
 #pragma once
 
 #include <memory>
@@ -26,6 +28,12 @@ struct Options {
     Paths paths;                // where {data}, {install}... are
     Host* host = nullptr;       // not owned; may be null (no devices, no live apply)
 };
+
+struct VulkanDevice;
+struct VulkanFrame;
+namespace detail {
+class Backend;
+}
 
 // The overlay's colours (RGBA, 0 to 1): the design tokens of the same names (docs/UI.md). A game may recolour it; the
 // shapes, sizes and fonts are fixed.
@@ -50,13 +58,18 @@ public:
     // Reads the manifest, opens the configuration files, starts ImGui and its SDL3 / OpenGL 3 backends on the window's
     // current context. Null with `error` when the manifest cannot be read or the backends cannot start.
     static std::unique_ptr<Overlay> create(SDL_Window* window, const Options& options, std::string& error);
+    // The same over Vulkan (vulkan.h): the window has SDL_WINDOW_VULKAN and `device` renders to its swapchain.
+    static std::unique_ptr<Overlay> create(SDL_Window* window, const VulkanDevice& device, const Options& options, std::string& error);
     ~Overlay();
 
     // True when the overlay consumed the event (it is open, or the event is its F1 toggle).
     bool process_event(const SDL_Event& event);
     // Draws the overlay when open and the statistics when the manifest's `video/stats` is "fps" or "detailed", after
     // the picture and before the buffers are swapped. `game_fps` is the measured rate of presented game frames.
-    void draw(int window_w, int window_h, double game_fps);
+    void draw(int window_w, int window_h, double game_fps) { draw_frame(window_w, window_h, game_fps, nullptr); }
+    // Vulkan: records into `frame.cmd`, opening and closing its own rendering on `frame.view` only when it has
+    // something to show.
+    void draw(const VulkanFrame& frame, double game_fps);
 
     bool visible() const;
     void set_visible(bool visible);
@@ -68,6 +81,8 @@ public:
 
 private:
     Overlay();
+    static std::unique_ptr<Overlay> create_with(SDL_Window* window, const Options& options, std::unique_ptr<detail::Backend> backend, std::string& error);
+    void draw_frame(int window_w, int window_h, double game_fps, const void* frame);
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

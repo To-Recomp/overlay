@@ -48,8 +48,9 @@ if(NOT TARGET torecomp_sdl3)
     target_link_libraries(torecomp_sdl3 INTERFACE ${TOREC_SDL3_TARGET})
 endif()
 
-# Dear ImGui with its SDL3 and OpenGL 3 backends. The OpenGL backend loads the GL entry points itself
-# (imgui_impl_opengl3_loader.h): nothing to wire, no GL library to link.
+# Dear ImGui with its SDL3 backend and the renderers asked for. The OpenGL backend loads the GL entry points itself
+# (imgui_impl_opengl3_loader.h): nothing to wire, no GL library to link. The Vulkan one links Vulkan::Vulkan (the
+# program's, when it found it already).
 include(FetchContent)
 FetchContent_Declare(imgui
     GIT_REPOSITORY https://github.com/ocornut/imgui.git
@@ -64,9 +65,21 @@ add_library(torecomp_imgui STATIC
     ${TOREC_IMGUI_ROOT}/imgui_tables.cpp
     ${TOREC_IMGUI_ROOT}/imgui_widgets.cpp
     ${TOREC_IMGUI_ROOT}/backends/imgui_impl_sdl3.cpp
-    ${TOREC_IMGUI_ROOT}/backends/imgui_impl_opengl3.cpp
 )
 target_include_directories(torecomp_imgui PUBLIC ${TOREC_IMGUI_ROOT} ${TOREC_IMGUI_ROOT}/backends)
+set(TOREC_BACKEND_SOURCES "")
+if(TOREC_OVERLAY_OPENGL)
+    target_sources(torecomp_imgui PRIVATE ${TOREC_IMGUI_ROOT}/backends/imgui_impl_opengl3.cpp)
+    list(APPEND TOREC_BACKEND_SOURCES backend_opengl.cpp)
+endif()
+if(TOREC_OVERLAY_VULKAN)
+    if(NOT TARGET Vulkan::Vulkan)
+        find_package(Vulkan REQUIRED)
+    endif()
+    target_sources(torecomp_imgui PRIVATE ${TOREC_IMGUI_ROOT}/backends/imgui_impl_vulkan.cpp)
+    target_link_libraries(torecomp_imgui PUBLIC Vulkan::Vulkan)
+    list(APPEND TOREC_BACKEND_SOURCES backend_vulkan.cpp)
+endif()
 # No demo window, no file access (the overlay keeps no .ini and no log).
 target_compile_definitions(torecomp_imgui PUBLIC IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_FILE_FUNCTIONS)
 target_link_libraries(torecomp_imgui PUBLIC torecomp_sdl3 ${CMAKE_DL_LIBS})  # the GL loader dlopens the system's GL
@@ -98,9 +111,12 @@ foreach(entry Regular:OverlaySans-Regular Semibold:OverlaySans-Semibold Icons:Ov
 endforeach()
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/gen/font_data.inc "${TOREC_FONT_INC}")
 
-add_library(torecomp_overlay STATIC overlay.cpp theme.cpp strings.cpp)
+add_library(torecomp_overlay STATIC overlay.cpp theme.cpp strings.cpp ${TOREC_BACKEND_SOURCES})
 add_library(torecomp::overlay ALIAS torecomp_overlay)
 target_include_directories(torecomp_overlay
     PUBLIC ${PROJECT_SOURCE_DIR}/include
     PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/gen)
 target_link_libraries(torecomp_overlay PUBLIC torecomp_overlay_core torecomp_sdl3 PRIVATE torecomp_imgui)
+if(TOREC_OVERLAY_VULKAN)
+    target_link_libraries(torecomp_overlay PUBLIC Vulkan::Vulkan)  # vulkan.h is part of the public headers
+endif()

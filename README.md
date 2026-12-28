@@ -11,7 +11,7 @@ Not affiliated with or endorsed by Bandai Namco Entertainment or any game publis
 | Library | What it does |
 | --- | --- |
 | `torecomp_overlay_core` (`src/core`) | Parses the manifest, resolves it against the configuration files (TOML edited in place, JSON), gives the current value of each setting and writes one change, with the launcher's rules. No window, no graphics. |
-| `torecomp_overlay` (`src/ui`) | The Dear ImGui overlay (SDL3 window, OpenGL 3): the design's pages and components, console-style navigation, key and button rebinding, host-filled pages, statistics, English and French. |
+| `torecomp_overlay` (`src/ui`) | The Dear ImGui overlay (SDL3 window; OpenGL 3, or Vulkan 1.3 with `-DTOREC_OVERLAY_VULKAN=ON`, see `include/torecomp/overlay/vulkan.h`): the design's pages and components, console-style navigation, key and button rebinding, host-filled pages, statistics, English and French. |
 
 The program implements `torecomp::overlay::Host` (`include/torecomp/overlay/host.h`): the lists the manifest cannot know (audio devices, gamepads), key capture for rebinding, "suspend the game's input while the overlay is open", "the files changed", the rows of the pages only it can fill, restart and quit. See `docs/MANIFEST.md` for the format and its extensions, `docs/UI.md` for the overlay.
 
