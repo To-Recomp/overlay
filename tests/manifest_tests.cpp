@@ -222,7 +222,17 @@ static void test_choice_styles() {
     CHECK(style_of({"A", "B", "C", "D"}, "segmented") == ChoiceStyle::Segmented);
 }
 
+static void test_requires() {
+    const std::string row = R"({"id":"a","label":"A","text":{"key":"a/b"})";
+    CHECK(parse_ok(with_main(row + "}")).settings[0].needs.empty());  // a manifest without it behaves as before
+    CHECK((parse_ok(with_main(row + R"(,"requires":"states"})")).settings[0].needs == std::vector<std::string>{"states"}));
+    CHECK((parse_ok(with_main(row + R"(,"requires":["speed","pause"]})")).settings[0].needs == std::vector<std::string>{"speed", "pause"}));
+    CHECK(contains(parse_error(with_main(row + R"(,"requires":3})")), "`requires`"));
+    CHECK(contains(parse_error(with_main(row + R"(,"requires":["speed",""]})")), "`requires`"));
+}
+
 void run_manifest_tests() {
+    test_requires();
     test_valid_manifest();
     test_dynamic();
     test_pages_and_l10n();

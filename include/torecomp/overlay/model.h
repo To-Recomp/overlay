@@ -69,6 +69,7 @@ struct Setting {
     std::string page;          // the overlay's page (extension `page`, see page_ids()); empty: the one of `tab`
     std::map<std::string, Localized> l10n;  // by language code ("fr")
     bool advanced = false;
+    std::vector<std::string> needs;  // extension `requires` (a string or a list): host capabilities (Host::supports) the row needs; it is not shown when the host lacks one
     std::string config = "main";  // the config id the keys belong to; "args" = command line: the overlay does not edit it
     ControlKind kind = ControlKind::Choices;
     ChoiceStyle style = ChoiceStyle::Dropdown;

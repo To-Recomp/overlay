@@ -59,6 +59,9 @@ public:
     void draw(int window_w, int window_h, double game_fps);
 
     bool visible() const;
+    // True while the menu is open and [emulation] pause_in_menu is on (absent = on): what Host::set_paused was last told.
+    // A host that polls instead of waiting for the callback reads this once a frame.
+    bool paused() const;
     void set_visible(bool visible);
     bool quit_requested() const;
     void set_palette(const Palette& palette);

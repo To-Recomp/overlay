@@ -167,6 +167,13 @@ struct State {
     int goto_page = -1;
     int last_page = -1;
     std::string error;
+    std::string notice;   // the outcome of a state action that went well, shown like an error but not in its colour
+    bool paused = false;  // open with pause_in_menu on: what the host was last told through Host::set_paused
+    struct StateCache {
+        int slot = 0;
+        StateSlot info;
+        double at = -1e9;
+    } states;
     Capture cap;
 
     std::map<std::string, std::vector<std::string>> lists;  // Host::list results, refreshed every kListRefresh seconds
@@ -302,11 +309,26 @@ void refresh_cache() {
     g.user_scale = v >= 0.5 && v <= 3.0 ? static_cast<float>(v) : 1.0f;
 }
 
+// The menu is open and the player did not turn `emulation/pause_in_menu` off (absent: on): the host freezes the game.
+void update_paused() {
+    bool want = false;
+    if (g.visible) {
+        const std::optional<std::string> v = g.instance->raw("main", "emulation/pause_in_menu");
+        want = !v || unquote(*v) != "false";
+    }
+    if (want == g.paused) return;
+    g.paused = want;
+    if (g.host && g.host->supports(capability::pause)) g.host->set_paused(want);
+}
+
 // A write went through (or not): the program re-reads its files, or the player sees why not.
+void update_paused();
+
 void written(const Setting& s, bool ok, const std::string& error) {
     if (ok) {
         g.error.clear();
         if (g.host) g.host->changed(s);
+        update_paused();
     } else {
         g.error = error.empty() ? tr(Id::save_failed) : error;
     }
@@ -1214,6 +1236,54 @@ void draw_host_sections(const std::string& page, bool first) {
     }
 }
 
+// The save-state rows the overlay owns: shown on the quick-saves page when the host supports `capability::states`.
+int state_slot() {
+    const std::optional<std::string> v = g.instance->raw("main", "emulation/state_slot");
+    const int slot = v ? std::atoi(unquote(*v).c_str()) : 1;
+    return std::clamp(slot, 1, 4);
+}
+
+void state_action(bool save, int slot) {
+    if (!g.host) return;
+    const StateResult r = save ? g.host->save_state(slot, str::language()) : g.host->load_state(slot, str::language());
+    g.error.clear();
+    g.notice.clear();
+    (r.ok ? g.notice : g.error) = !r.message.empty() ? r.message : r.ok ? std::string() : std::string(tr(Id::state_failed));
+    g.states.at = -1e9;  // the slot's date changed
+}
+
+void draw_state_actions() {
+    if (!g.host || !g.host->supports(capability::states)) return;
+    const int slot = state_slot();
+    const double now = ImGui::GetTime();
+    if (g.states.slot != slot || now - g.states.at > kHostRefresh) {
+        g.states.info = g.host->state_info(slot, str::language());
+        g.states.slot = slot;
+        g.states.at = now;
+    }
+    const StateSlot& info = g.states.info;
+    const std::string status = info.used ? info.when : std::string(tr(Id::slot_empty));
+    char save_help[256], load_help[256];
+    std::snprintf(save_help, sizeof(save_help), tr(Id::save_state_help), slot, status.c_str());
+    std::snprintf(load_help, sizeof(load_help), tr(Id::load_state_help), slot, status.c_str());
+    const float u = g.u;
+    section_begin(tr(Id::states_section));
+    for (const bool save : {true, false}) {
+        const char* label = tr(save ? Id::do_save : Id::do_load);
+        const bool on = save || info.used;
+        const std::string key = save ? "state:save" : "state:load";
+        const bool overwrite = save && info.used;  // the second click confirms an overwrite
+        const bool is_armed = overwrite && armed(key);
+        const std::string shown = is_armed ? std::string(tr(Id::click_again)) : std::string(label);
+        RowFrame r = row_begin(tr(save ? Id::save_state : Id::load_state), save ? save_help : load_help, on, th::button_width(shown.c_str(), u));
+        const bool act = row_focused() && take_activate();
+        const bool clicked = ctl_button(r, key.c_str(), shown.c_str(), r.x1, is_armed ? th::ButtonStyle::Danger : th::ButtonStyle::Secondary, r.focus, on);
+        if ((clicked || act) && on && (!overwrite || confirm_click(key))) state_action(save, slot);
+        row_end(r);
+    }
+    section_end();
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Pages
 // ---------------------------------------------------------------------------------------------------------------
@@ -1380,6 +1450,7 @@ void draw_page(int index) {
     const std::string id = page.def->id;
     if (id == "help") help_keys();
     draw_host_sections(id, true);
+    if (id == "quick-saves") draw_state_actions();
     page_settings(page);
     draw_host_sections(id, false);
     if (id == "help") help_files();
@@ -1448,6 +1519,7 @@ void close_menu() { g.menu.open = false; }
 void select_page(int index) {
     if (index < 0 || index >= static_cast<int>(g.pages.size()) || index == g.page) return;
     g.page = index;
+    g.notice.clear();
     close_menu();
     if (g.cap.active) cancel_capture();
     flush_pending();
@@ -1457,6 +1529,11 @@ void select_page(int index) {
 }
 
 void set_visible_impl(bool visible);
+
+// A setting is shown only when the host has every capability the manifest's `requires` lists.
+bool supported(const Setting& s) {
+    return std::all_of(s.needs.begin(), s.needs.end(), [](const std::string& c) { return g.host && g.host->supports(c); });
+}
 
 // The pages that exist: those with a setting of the manifest or a host that fills them, the Help page, Restart (when
 // the program can) and Quit.
@@ -1474,9 +1551,10 @@ void build_pages() {
         page.def = &def;
         for (size_t i = 0; i < m.settings.size(); ++i) {
             const Setting& s = m.settings[i];
-            if (s.config != "args" && page_of(s) == def.id) page.settings.push_back(static_cast<int>(i));
+            if (s.config != "args" && page_of(s) == def.id && supported(s)) page.settings.push_back(static_cast<int>(i));
         }
-        const bool hosted = std::find(from_host.begin(), from_host.end(), def.id) != from_host.end();
+        const bool hosted = std::find(from_host.begin(), from_host.end(), def.id) != from_host.end() ||
+                            (std::string(def.id) == "quick-saves" && g.host && g.host->supports(capability::states));
         if (!page.settings.empty() || hosted || std::string(def.id) == "help") g.pages.push_back(std::move(page));
     }
     if (g.host && g.host->can_restart()) {
@@ -1500,6 +1578,8 @@ void set_visible_impl(bool visible) {
     if (!g.inited || visible == g.visible) return;
     g.visible = visible;
     if (g.host) g.host->set_suspended(visible);
+    g.notice.clear();
+    update_paused();
     if (visible) {
         g.instance->reload();  // the launcher may have changed the files
         g.cursor_was_visible = SDL_CursorVisible();
@@ -1856,10 +1936,10 @@ void draw_panel() {
             const ImVec2 tmin(geo.scroll_max.x + 12.0f * u, geo.scroll_min.y), tmax(tmin.x + th::tok::scrollbar_w * u, geo.scroll_max.y);
             th::scrollbar(ImGui::GetForegroundDrawList(), tmin, tmax, g.scroll_y / total, visible / total, u);
         }
-        if (!g.error.empty()) {
+        if (!g.error.empty() || !g.notice.empty()) {
             const float eh = 40.0f * u;
             th::note(ImGui::GetForegroundDrawList(), ImVec2(geo.scroll_min.x, geo.scroll_max.y - eh - 8.0f * u), ImVec2(geo.scroll_max.x, geo.scroll_max.y - 8.0f * u),
-                     g.error.c_str(), true, u);
+                     (!g.error.empty() ? g.error : g.notice).c_str(), !g.error.empty(), u);
         }
     }
     ImGui::End();
@@ -2126,6 +2206,8 @@ std::unique_ptr<Overlay> Overlay::create(SDL_Window* window, const Options& opti
 bool Overlay::visible() const { return g.inited && g.visible; }
 
 void Overlay::set_visible(bool visible) { set_visible_impl(visible); }
+
+bool Overlay::paused() const { return g.inited && g.paused; }
 
 bool Overlay::quit_requested() const { return g.quit; }
 

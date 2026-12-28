@@ -205,6 +205,17 @@ Setting parse_setting(const json& value, const Manifest& manifest, const std::se
         }
         s.page = *page;
     }
+    if (const json* req = member(o, "requires")) {
+        const auto capability = [&](const json& v) {
+            if (!v.is_string() || v.get<std::string>().empty()) fail(where + ": `requires` is a capability name or a list of them");
+            s.needs.push_back(v.get<std::string>());
+        };
+        if (req->is_array()) {
+            for (const json& v : *req) capability(v);
+        } else {
+            capability(*req);
+        }
+    }
     if (const json* l10n = member(o, "l10n")) {
         const json& lo = object_at(*l10n, where + ": `l10n`");
         for (const auto& [lang, texts] : lo.items()) s.l10n[lang] = parse_localized(texts, where + ": `l10n." + lang + "`");

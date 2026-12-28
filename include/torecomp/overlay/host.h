@@ -61,9 +61,53 @@ struct HostStats {
     std::vector<HostStat> rows;
 };
 
+// The outcome of a save-state action: shown to the player in the overlay (an error in the error colour, otherwise as a
+// notice). The host writes `message` in the overlay's language ("en" or "fr", passed to the call).
+struct StateResult {
+    bool ok = false;
+    std::string message;  // "State saved to slot 2", "This state is from another game", ...
+};
+
+// What a slot of the save states holds, for the label of the Load row.
+struct StateSlot {
+    bool used = false;
+    std::string when;  // "Dec 12 2026, 9:04 PM" for a used slot; the overlay shows "Empty" otherwise
+};
+
+// Capabilities a host may declare through `Host::supports`. A manifest row with `"requires": "<name>"` is shown only
+// when the host supports every name it lists; the overlay's own rows (the state actions) follow the same rule. A
+// console that cannot honour a setting simply leaves the name out: the row is hidden, never dead.
+namespace capability {
+inline constexpr const char* speed = "speed";            // [emulation] speed 1/2/4 and the `fast_forward` control
+inline constexpr const char* pause = "pause";            // [emulation] pause_in_menu: the host honours Host::set_paused
+inline constexpr const char* states = "states";          // save_state / load_state / state_info; [emulation] state_slot
+inline constexpr const char* resolution = "resolution";  // [video] resolution 1..4
+inline constexpr const char* widescreen = "widescreen";  // [video] aspect "original" | "wide"
+inline constexpr const char* language = "language";      // [game] language (GBA EU)
+}  // namespace capability
+
 class Host {
 public:
     virtual ~Host() = default;
+
+    // True when the program implements the capability (see `capability`). Asked when the overlay builds its pages
+    // (at start); the answer must not change while the program runs. Unknown names: false.
+    virtual bool supports(const std::string& /*capability*/) { return false; }
+
+    // The game and its sound must stand still (true) / run again (false). The overlay calls it when it opens or
+    // closes with [emulation] pause_in_menu on (the default when the key is absent) and when the player changes that
+    // setting while the menu is open; the host also reads it through `Overlay::paused()`. Only called when the host
+    // supports `capability::pause`. Frozen means: no emulated frame, no audio produced or queued (the output is
+    // silenced or paused, not fed zeros that pile up).
+    virtual void set_paused(bool /*paused*/) {}
+
+    // Save states, slots 1 to 4 (the overlay's "Save state" and "Load state" rows act on the slot of [emulation]
+    // state_slot). Only called when the host supports `capability::states`. Files live under <data>/states/ and are
+    // never the game's own save files; a state of another game or build is refused with a message, not loaded. The
+    // calls happen while the overlay is open (the game is paused if the player asked), on the thread that presents frames.
+    virtual StateResult save_state(int /*slot*/, const std::string& /*language*/) { return {}; }
+    virtual StateResult load_state(int /*slot*/, const std::string& /*language*/) { return {}; }
+    virtual StateSlot state_info(int /*slot*/, const std::string& /*language*/) { return {}; }
 
     // The pages (ids of page_ids(): "speed", "capture", "quick-saves", "mods", "cheats"...) this runtime fills with
     // `sections()`. A page with no setting in the manifest and no id here is not shown.

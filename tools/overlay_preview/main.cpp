@@ -2,11 +2,13 @@
 // Opens a window with a flat picture and the real overlay over it, for any manifest, without a game: for looking at the
 // overlay and trying the settings (they are written to the configuration files exactly as in a game). Not run by ctest.
 //
-//   overlay_preview --manifest FILE [--data DIR] [--open] [--demo] [--frames N] [--size WxH] [--pages K] [--screenshot FILE]
+//   overlay_preview --manifest FILE [--data DIR] [--open] [--demo] [--caps LIST|all] [--frames N] [--size WxH] [--pages K] [--screenshot FILE]
 //
 //   --manifest FILE  the game's recomplauncher.json (required)
 //   --data DIR       the instance data folder, {data} in the manifest's paths (default ./preview-data, created)
 //   --open           start with the overlay open (otherwise F1 or the gamepad's Guide button opens it)
+//   --caps LIST      the host capabilities to declare, comma separated (speed,pause,states,resolution,widescreen,language) or
+//                    "all"; rows whose `requires` names another are hidden (default: none)
 //   --demo           fill the pages only a runtime can (capture, memory card, quick saves, mods, cheats, help) with sample rows
 //   --frames N       close the window after N frames (default: until it is closed or Quit is chosen)
 //   --size WxH       window size in pixels (default 1280x720)
@@ -24,6 +26,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -86,6 +89,28 @@ const char* pad_axis_name(Uint8 axis, Sint16 value) {
 class PreviewHost : public ov::Host {
 public:
     bool demo = false;
+    std::set<std::string> caps;  // --caps: the capabilities this preview "runtime" declares (Host::supports)
+
+    bool supports(const std::string& capability) override { return caps.count(capability) != 0; }
+    void set_paused(bool paused) override { std::printf("paused %d\n", paused ? 1 : 0); }
+    // Slots kept in memory: a saved slot holds a counter, a load of an empty slot or of a "foreign" slot 4 is refused.
+    ov::StateResult save_state(int slot, const std::string& language) override {
+        const bool fr = language == "fr";
+        slots_[slot] = "Dec 12 2026, 9:0" + std::to_string(slot) + " PM";
+        std::printf("save_state %d\n", slot);
+        return {true, fr ? "État sauvegardé dans l'emplacement " + std::to_string(slot) : "State saved to slot " + std::to_string(slot)};
+    }
+    ov::StateResult load_state(int slot, const std::string& language) override {
+        const bool fr = language == "fr";
+        std::printf("load_state %d\n", slot);
+        if (!slots_.count(slot)) return {false, fr ? "Emplacement vide" : "Slot is empty"};
+        if (slot == 4) return {false, fr ? "Cet état vient d'un autre jeu ou d'une autre version." : "This state is from another game or build."};
+        return {true, fr ? "État chargé depuis l'emplacement " + std::to_string(slot) : "State loaded from slot " + std::to_string(slot)};
+    }
+    ov::StateSlot state_info(int slot, const std::string&) override {
+        const auto it = slots_.find(slot);
+        return it == slots_.end() ? ov::StateSlot{} : ov::StateSlot{true, it->second};
+    }
 
     std::vector<std::string> pages() override {
         if (!demo) return {};
@@ -285,13 +310,14 @@ public:
 private:
     bool capture_ = false, capture_pad_ = false, toggle_ = false, quit_ = false;
     std::string captured_;
+    std::map<int, std::string> slots_;
     int ff_ = 0, slow_ = 0, keep_ = 2;
     bool audio_ = true, rewind_ = true, god_ = false, recording_ = false;
     std::map<std::string, bool> mods_{{"Better UI", true}, {"HD Textures", false}, {"Debug Tools", false}};
 };
 
 void usage(const char* program) {
-    std::fprintf(stderr, "usage: %s --manifest FILE [--data DIR] [--open] [--demo] [--frames N] [--size WxH] [--pages K] [--screenshot FILE]\n", program);
+    std::fprintf(stderr, "usage: %s --manifest FILE [--data DIR] [--open] [--demo] [--caps LIST|all] [--frames N] [--size WxH] [--pages K] [--screenshot FILE]\n", program);
 }
 
 // The window's pixels as a binary PPM, through the two GL calls the preview makes itself.
@@ -314,12 +340,13 @@ int main(int argc, char** argv) {
     bool open = false, demo = false;
     long frames = -1;
     int width = 1280, height = 720, pages = 0;
-    std::string screenshot, keys;
+    std::string screenshot, keys, caps;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--manifest") && i + 1 < argc) manifest = argv[++i];
         else if (!std::strcmp(argv[i], "--data") && i + 1 < argc) data = argv[++i];
         else if (!std::strcmp(argv[i], "--open")) open = true;
         else if (!std::strcmp(argv[i], "--demo")) demo = true;
+        else if (!std::strcmp(argv[i], "--caps") && i + 1 < argc) caps = argv[++i];
         else if (!std::strcmp(argv[i], "--pages") && i + 1 < argc) pages = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--screenshot") && i + 1 < argc) screenshot = argv[++i];
         else if (!std::strcmp(argv[i], "--keys") && i + 1 < argc) keys = argv[++i];
@@ -382,6 +409,14 @@ int main(int argc, char** argv) {
     }
     PreviewHost host;
     host.demo = demo;
+    for (size_t from = 0; from < caps.size();) {
+        size_t to = caps.find(',', from);
+        if (to == std::string::npos) to = caps.size();
+        if (to > from) host.caps.insert(caps.substr(from, to - from));
+        from = to + 1;
+    }
+    if (host.caps.count("all"))
+        for (const char* c : {"speed", "pause", "states", "resolution", "widescreen", "language"}) host.caps.insert(c);
     ov::Options options;
     options.manifest_path = manifest;
     options.paths.data = data;
