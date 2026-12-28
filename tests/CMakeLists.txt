@@ -41,6 +41,14 @@ if(Python3_Interpreter_FOUND)
             -DFRAGMENT_DIR=${PROJECT_SOURCE_DIR}/packaging
             -DWORK=${CMAKE_CURRENT_BINARY_DIR}/sync_work
             -P ${CMAKE_CURRENT_SOURCE_DIR}/sync_roundtrip.cmake)
+    # A console whose runtime lacks a feature leaves its row out: --skip.
+    add_test(NAME sync_manifest_emulation_fragment_with_skip
+        COMMAND ${_sync} ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/emulation.json
+                --fragment ${PROJECT_SOURCE_DIR}/packaging/emulation-manifest.json --skip emu_language --check)
+    add_test(NAME sync_manifest_emulation_fragment_without_skip_is_stale
+        COMMAND ${_sync} ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/emulation.json
+                --fragment ${PROJECT_SOURCE_DIR}/packaging/emulation-manifest.json --check)
+    set_tests_properties(sync_manifest_emulation_fragment_without_skip_is_stale PROPERTIES WILL_FAIL TRUE)
 endif()
 
 find_program(BASH_PROGRAM bash)

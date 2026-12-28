@@ -180,7 +180,53 @@ static void test_a_game_with_the_fragments() {
     CHECK_TEXT(slurp(dir.path / "settings.toml"), "[video]\nstats = \"fps\"\n\n[audio]\ndevice = \"Speakers\"\n");
 }
 
+// The emulation fragment (SFC, GBA, PS1, PSP players): each row names the host capability it needs, and writes the keys the
+// engines read ([emulation], [video], [game], [keys], [pad]).
+static void test_emulation_fragment() {
+    const std::string body = slurp(fs::path(TOREC_PACKAGING_DIR) / "emulation-manifest.json");
+    const std::string json = R"({"config":[{"id":"main","file":"{data}/settings.toml"}],)" + body.substr(body.find("\"settings\""));
+    TempDir dir;
+    Paths paths;
+    paths.data = dir.path.string();
+    Instance inst(parse_ok(json), paths);
+    const auto S = [&](const char* id) -> const Setting& { return find_setting(inst.manifest(), id); };
+    const auto needs = [&](const char* id) { return S(id).needs; };
+    CHECK((needs("emu_speed") == std::vector<std::string>{"speed"}) && (needs("emu_pause") == std::vector<std::string>{"pause"}));
+    CHECK((needs("emu_state_slot") == std::vector<std::string>{"states"}) && (needs("emu_resolution") == std::vector<std::string>{"resolution"}));
+    CHECK((needs("emu_aspect") == std::vector<std::string>{"widescreen"}) && (needs("emu_language") == std::vector<std::string>{"language"}));
+    for (const Setting& s : inst.manifest().settings) {
+        CHECK(!s.needs.empty());  // nothing in it is shown by a host that declares nothing
+        const auto fr = s.l10n.find("fr");
+        CHECK(fr != s.l10n.end() && !fr->second.label.empty());
+        if (fr != s.l10n.end() && !fr->second.choices.empty()) CHECK(fr->second.choices.size() == s.choices.size());
+        if (fr != s.l10n.end() && !s.bindings.actions.empty()) CHECK(fr->second.actions.size() == s.bindings.actions.size());
+    }
+
+    // The defaults the engines must share when the file lacks the key.
+    CHECK(inst.read(S("emu_speed")).choice == 0 && inst.read(S("emu_pause")).choice == 1 && inst.read(S("emu_resolution")).choice == 0);
+    CHECK(inst.read(S("emu_aspect")).choice == 0 && inst.read(S("emu_state_slot")).choice == 0 && inst.read(S("emu_language")).choice == 0);
+    CHECK(inst.raw("main", "emulation/pause_in_menu") == "true" && inst.raw("main", "emulation/state_slot") == "1");
+
+    std::string error;
+    CHECK(inst.select(S("emu_speed"), 2, error) && inst.select(S("emu_pause"), 0, error) && inst.select(S("emu_state_slot"), 3, error));
+    CHECK(inst.select(S("emu_resolution"), 3, error) && inst.select(S("emu_aspect"), 1, error) && inst.select(S("emu_language"), 3, error));
+    CHECK_TEXT(slurp(dir.path / "settings.toml"),
+               "[emulation]\nspeed = 4\npause_in_menu = false\nstate_slot = 4\n\n[video]\nresolution = 4\naspect = \"wide\"\n\n[game]\nlanguage = \"fr\"\n");
+    CHECK(inst.read(S("emu_language")).choice == 3 && inst.read(S("emu_state_slot")).choice == 3);
+
+    // The controls sit in [keys] and [pad] with the other game controls; the speed and state controls are separate rows.
+    const Setting& ff = S("emu_speed_keys");
+    CHECK(ff.icon == "keyboard" && ff.bindings.actions.size() == 1 && ff.bindings.actions[0].key == "keys/fast_forward");
+    CHECK((inst.keys(ff, ff.bindings.actions[0]) == std::vector<std::string>{"Tab"}));
+    const Setting& st = S("emu_states_keys");
+    CHECK((inst.keys(st, st.bindings.actions[0]) == std::vector<std::string>{"F5"}) && (inst.keys(st, st.bindings.actions[1]) == std::vector<std::string>{"F7"}));
+    CHECK(inst.keys(S("emu_states_pad"), S("emu_states_pad").bindings.actions[0]).empty() && S("emu_states_pad").bindings.actions[0].pad);
+    CHECK(inst.set_keys(st, st.bindings.actions[0], {"F6"}, error));
+    CHECK(contains(slurp(dir.path / "settings.toml"), "[keys]\nstate_save = \"F6\"\n"));
+}
+
 void run_shipped_tests() {
+    test_emulation_fragment();
     test_shared_fragment();
     test_features_fragment();
     test_merged_manifest();

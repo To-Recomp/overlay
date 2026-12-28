@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Checks that game manifests carry the current shared fragments (tools/sync-manifest.py --check).
 #
-#   tools/manifest-check.sh [--bindings FRAGMENT | --fragment FRAGMENT]... MANIFEST.json...
+#   tools/manifest-check.sh [--bindings FRAGMENT | --fragment FRAGMENT | --skip ID]... MANIFEST.json...
 #
 # The fragments are packaging/settings-manifest.json plus every --bindings (or --fragment) one: default none; a GameCube
 # game passes --bindings packaging/bindings-gamecube.json, and --fragment packaging/features-manifest.json when its
@@ -11,11 +11,11 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 fragments=(--fragment "$root/packaging/settings-manifest.json")
-while [[ ${1:-} == --bindings || ${1:-} == --fragment ]]; do
-    [[ $# -ge 2 ]] || { echo "$1 needs a file" >&2; exit 2; }
-    fragments+=(--fragment "$2")
+while [[ ${1:-} == --bindings || ${1:-} == --fragment || ${1:-} == --skip ]]; do
+    [[ $# -ge 2 ]] || { echo "$1 needs a value" >&2; exit 2; }
+    if [[ $1 == --skip ]]; then fragments+=(--skip "$2"); else fragments+=(--fragment "$2"); fi
     shift 2
 done
-[[ $# -ge 1 ]] || { echo "usage: $0 [--bindings FRAGMENT | --fragment FRAGMENT]... MANIFEST.json..." >&2; exit 2; }
+[[ $# -ge 1 ]] || { echo "usage: $0 [--bindings FRAGMENT | --fragment FRAGMENT | --skip ID]... MANIFEST.json..." >&2; exit 2; }
 
 exec python3 "$root/tools/sync-manifest.py" "${fragments[@]}" --check "$@"
